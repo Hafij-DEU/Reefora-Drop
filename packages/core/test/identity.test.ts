@@ -161,9 +161,9 @@ describe('configDir', () => {
       expect(configDir()).toBe('/tmp/md-home');
       delete process.env.MESHDROP_HOME;
       process.env.XDG_CONFIG_HOME = '/tmp/xdg';
-      expect(configDir()).toBe(join('/tmp/xdg', 'meshdrop'));
+      expect(configDir()).toBe(join('/tmp/xdg', 'reefora-drop'));
       delete process.env.XDG_CONFIG_HOME;
-      expect(configDir()).toMatch(process.platform === 'win32' ? /AppData[\\/]Local[\\/]MeshDrop$/ : /\.config[\\/]meshdrop$/);
+      expect(configDir()).toMatch(process.platform === 'win32' ? /AppData[\\/]Local[\\/](ReeforaDrop|MeshDrop)$/ : /\.config[\\/](reefora-drop|meshdrop)$/);
     } finally {
       if (saved.m === undefined) delete process.env.MESHDROP_HOME;
       else process.env.MESHDROP_HOME = saved.m;

@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import io.github.hafijbge.meshdrop.engine.app.AppController;
+import io.github.hafijbge.meshdrop.engine.app.Updates;
 import io.github.hafijbge.meshdrop.engine.util.Json;
 import java.util.ArrayList;
 import java.util.List;
@@ -95,6 +96,12 @@ public final class Bridge {
                 resolve(id, false, msg == null || msg.isEmpty() ? "Something went wrong." : msg);
             }
         });
+    }
+
+    /** An update ends the app: not while something is being transferred. */
+    private void requireNoTransfer() {
+        String why = Updates.transferRunning(core.controller.state(), AndroidGDriveTransfer.of(activity).list());
+        if (why != null) throw new IllegalStateException(why);
     }
 
     /** Android needs these before it starts or joins a hotspot; asks for them and stops when missing. */
@@ -327,6 +334,16 @@ public final class Bridge {
             case "wifiDebugStatus": {
                 int wifiAdb = android.provider.Settings.Global.getInt(activity.getContentResolver(), "adb_wifi_enabled", 0);
                 return wifiAdb == 1;
+            }
+            case "updateLatest":
+                return Updates.latest();
+            case "updateInstall": {
+                requireNoTransfer();
+                java.io.File apk = Updates.download(new java.io.File(activity.getCacheDir(), "update"), done -> push("window.__mdUpdateProgress(" + done + ")"));
+                requireNoTransfer(); // one may have started meanwhile
+                // Android ends this process when it installs the update, so an answer means it did not
+                pickers.installApk(apk);
+                throw new java.io.IOException("The update was cancelled.");
             }
             case "nativeEngineInfo":
                 return NativeEngine.infoJson();

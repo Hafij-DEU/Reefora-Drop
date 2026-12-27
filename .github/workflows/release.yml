@@ -136,7 +136,7 @@ jobs:
       - name: The engine's own tests on Windows
         working-directory: packages/core-rs
         run: cargo test --release
-      - name: Install MeshDrop, start it, and send it a file
+      - name: Install Reefora Drop, start it, and send it a file
         shell: pwsh
         timeout-minutes: 10
         run: apps/desktop/scripts/check-win.ps1

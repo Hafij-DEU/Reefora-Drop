@@ -158,7 +158,7 @@ describe.each(engineKind() === 'rust' ? ['core', 'typescript'] : ['typescript'])
     expect(await get('HEAD', file)).toMatchObject({ status: 200, length: '10', type: 'text/plain' });
     expect(await get('GET', file)).toMatchObject({ status: 200, text: '0123456789', type: 'text/plain' });
     expect(await get('GET', file, { range: 'bytes=2-4' })).toMatchObject({ status: 206, text: '234', range: 'bytes 2-4/10' });
-    expect(await get('GET', folder)).toMatchObject({ status: 200, text: 'MeshDrop Google Drive WebDAV' });
+    expect(await get('GET', folder)).toMatchObject({ status: 200, text: 'Reefora Drop Google Drive WebDAV' });
     expect(await get('GET', 'none')).toMatchObject({ status: 404, text: 'Not found' });
     expect((await get('MKCOL', `${folder}/new`)).status).toBe(201);
     expect((await get('MKCOL', 'none/new')).status).toBe(409);

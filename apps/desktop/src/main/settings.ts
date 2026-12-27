@@ -5,6 +5,7 @@ import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:
 import { homedir, hostname } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { engineKind } from '@meshdrop/core/src/engine-select.ts';
+import { renamedDir } from '@meshdrop/core/src/paths.ts';
 import { coreCall } from '@meshdrop/core/src/rust-engine.ts';
 import { writeFileAtomic } from '@meshdrop/core/src/trust.ts';
 import type { Settings } from '../shared/api.ts';
@@ -22,7 +23,7 @@ const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u
 export function defaultSettings(over: Partial<Settings> = {}): Settings {
   return {
     alias: hostname().slice(0, 64),
-    inbox: join(homedir(), 'Downloads', 'MeshDrop'),
+    inbox: renamedDir(join(homedir(), 'Downloads'), 'Reefora Drop', 'MeshDrop'),
     port: 53318,
     discovery: true,
     autostart: false,

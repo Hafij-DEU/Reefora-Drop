@@ -1,11 +1,13 @@
 // Linux desktop integration that needs no Electron: the autostart entry, the GNOME custom keyboard
 // shortcut for "send clipboard" and the Files (Nautilus) right-click script "Send with MeshDrop".
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { writeFileAtomic } from '@meshdrop/core/src/trust.ts';
 
-export const AUTOSTART_NAME = 'io.github.hafijbge.meshdrop.desktop';
+export const AUTOSTART_NAME = 'io.github.hafijbge.reefora-drop.desktop';
+/** Its name when the app was called MeshDrop. */
+const OLD_AUTOSTART_NAME = 'io.github.hafijbge.meshdrop.desktop';
 const MEDIA_KEYS = 'org.gnome.settings-daemon.plugins.media-keys';
 const KEYBINDING_BASE = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings';
 
@@ -29,7 +31,7 @@ export function autostartFile(execPath: Exec): string {
     'Name=Reefora Drop',
     'Comment=Send files between your devices',
     `Exec=${execLine(execPath)} --hidden`,
-    'Icon=meshdrop-desktop',
+    'Icon=reefora-drop-desktop',
     'Terminal=false',
     'X-GNOME-Autostart-enabled=true',
     '',
@@ -38,12 +40,30 @@ export function autostartFile(execPath: Exec): string {
 
 export function setAutostart(on: boolean, execPath: Exec, dir = autostartDir()): void {
   const file = join(dir, AUTOSTART_NAME);
+  rmSync(join(dir, OLD_AUTOSTART_NAME), { force: true });
   if (!on) {
     rmSync(file, { force: true });
     return;
   }
   mkdirSync(dir, { recursive: true });
   writeFileAtomic(file, autostartFile(execPath));
+}
+
+/**
+ * After the update from MeshDrop: the autostart entry, the pin in the dock and the "open with" choices that
+ * named MeshDrop name Reefora Drop. `run` answers a command with its output.
+ */
+export async function adoptOldNames(execPath: Exec, run: (cmd: string, args: string[]) => Promise<string>, config = join(autostartDir(), '..')): Promise<void> {
+  const autostart = join(config, 'autostart');
+  if (existsSync(join(autostart, OLD_AUTOSTART_NAME))) setAutostart(true, execPath, autostart);
+  const apps = join(config, 'mimeapps.list');
+  if (existsSync(apps)) {
+    const text = readFileSync(apps, 'utf8');
+    const now = text.replace(/(^|[=;])meshdrop\.desktop(?=;|$)/gm, '$1reefora-drop.desktop');
+    if (now !== text) writeFileSync(apps, now);
+  }
+  const pinned = await run('gsettings', ['get', 'org.gnome.shell', 'favorite-apps']).catch(() => '');
+  if (pinned.includes("'meshdrop.desktop'")) await run('gsettings', ['set', 'org.gnome.shell', 'favorite-apps', pinned.trim().replace("'meshdrop.desktop'", "'reefora-drop.desktop'")]);
 }
 
 /** A GTK accelerator such as `<Primary><Alt>c`: nothing that could break out of a gsettings value. */

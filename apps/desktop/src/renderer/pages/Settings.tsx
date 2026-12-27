@@ -9,6 +9,7 @@ import { mark, t } from '../i18n.ts';
 import { PALETTES, THEMES, onThemeChange, palette, setPalette, setThemeChoice, themeChoice, type Palette } from '../theme.ts';
 import { Group, Row, SaveField, SectionedPage, SettingSwitch, Switch, introsHidden, showAllIntros, useSettings } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
+import { UpdateSettings } from '../components/UpdateOffer.tsx';
 import { DEFAULT_BINDING, keysLabel, LanguageSelect, PermissionRows, showSetup } from '../components/Permissions.tsx';
 
 /** Windows: MeshDrop holds the shortcut itself (GNOME keeps it in its settings on Linux). */
@@ -229,19 +230,19 @@ export function About() {
           <Row label={mark('Engine')} hint={nativeInfo.engine === 'rust' ? `Rust (${nativeInfo.arch ?? 'aarch64'}, ${nativeInfo.threads ?? 1} threads · SHA-256/MD5/UDP)` : nativeInfo.engine} />
         )}
         <Row label={mark('Licence')} hint="GPL-3.0">
-          {link('https://github.com/Hafij-DEU/MeshDrop/blob/main/LICENSE', t('Open'))}
+          {link('https://github.com/Hafij-DEU/Reefora-Drop/blob/main/LICENSE', t('Open'))}
         </Row>
-        <Row label={mark('Source code')} hint="github.com/Hafij-DEU/MeshDrop">
-          {link('https://github.com/Hafij-DEU/MeshDrop', t('Open'))}
+        <Row label={mark('Source code')} hint="github.com/Hafij-DEU/Reefora-Drop">
+          {link('https://github.com/Hafij-DEU/Reefora-Drop', t('Open'))}
         </Row>
         <Row label={mark('Privacy')} hint="PRIVACY.md">
-          {link('https://github.com/Hafij-DEU/MeshDrop/blob/main/PRIVACY.md', t('Open'))}
+          {link('https://github.com/Hafij-DEU/Reefora-Drop/blob/main/PRIVACY.md', t('Open'))}
         </Row>
         <Row
           label={mark('Third-party software')}
           hint={t('Third-party software: Electron, React, ws, qrcode (MIT/ISC), ZXing and AndroidX (Apache-2.0). Speaks the LocalSend protocol (MIT) to talk to LocalSend apps.')}
         >
-          {link('https://github.com/Hafij-DEU/MeshDrop/blob/main/THIRD_PARTY_NOTICES.md', t('Full notices'))}
+          {link('https://github.com/Hafij-DEU/Reefora-Drop/blob/main/THIRD_PARTY_NOTICES.md', t('Full notices'))}
         </Row>
       </Group>
       <p className="muted about-note">{t('This app was generated with AI. Developer support may not be available.')}</p>
@@ -265,6 +266,7 @@ export function GeneralPage({ state, run }: PageProps) {
     ...(perms ? [mark('Permissions')] : []),
     mark('This device'),
     ...(android ? [] : [mark('Start-up'), mark('Keyboard shortcut'), mark('Devices that may control this PC')]),
+    mark('Updates'),
     mark('Advanced'),
   ];
   return (
@@ -328,6 +330,7 @@ export function GeneralPage({ state, run }: PageProps) {
           <SettingSwitch k="openLinks" label={mark('Open links my devices send with "Open on device"')} value={value} set={set} />
         </Group>
       )}
+      <UpdateSettings run={run} />
       <Group title={mark('Advanced')}>
         <SettingSwitch k="countDevice" label={mark('Count this device')} hint={t('Once a day, tells the developer that one more device uses Reefora Drop. It sends the version, the system and a code that changes every month, no name and no files.')} value={value} set={set} />
         <Row label={mark('Show the setup again')} hint={t('The first-start screen with every permission')}>

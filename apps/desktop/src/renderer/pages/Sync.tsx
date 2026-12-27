@@ -156,7 +156,7 @@ function PhotoBackup({ state, run }: { state: AppState; run: Run }) {
       <div className="rcard-head">
         <div>
           <h2>{t('Photo backup')}</h2>
-          <p className="muted rcard-sub">{t('New photos and videos from the camera go to a PC by themselves when both are on the same Wi-Fi. On the PC they land in Pictures/MeshDrop Backup.')}</p>
+          <p className="muted rcard-sub">{t('New photos and videos from the camera go to a PC by themselves when both are on the same Wi-Fi. On the PC they land in Pictures.')}</p>
         </div>
       </div>
       {!b.permission && (

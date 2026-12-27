@@ -93,7 +93,7 @@ export async function setupPhones(adb = 'adb', helper?: string): Promise<PhoneSe
     try {
       return JSON.parse((await run(helper, ['phone-setup', 'run'], { timeout: 600_000, maxBuffer: 4 * 1024 * 1024 })).stdout) as PhoneSetupResult[];
     } catch (e) {
-      const msg = String((e as { stderr?: string }).stderr ?? '').trim().split('\n').pop()?.replace(/^meshdrop-helper: /, '');
+      const msg = String((e as { stderr?: string }).stderr ?? '').trim().split('\n').pop()?.replace(/^reefora-drop-helper: /, '');
       throw new Error(msg || 'adb did not answer.');
     }
   }

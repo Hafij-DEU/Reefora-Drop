@@ -1,4 +1,4 @@
-//! The phone's playback as a local MPRIS media player (org.mpris.MediaPlayer2.MeshDropPhone).
+//! The phone's playback as a local MPRIS media player (org.mpris.MediaPlayer2.ReeforaDropPhone).
 //!
 //! stdin, JSON lines from MeshDrop: `{"session": {serial, model, package, status, title, artist,
 //! album, actions}}` or `{"session": null}`, and `{"id": N, "ok": bool}` answers.
@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use zbus::blocking::Connection;
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
-const BUS_NAME: &str = "org.mpris.MediaPlayer2.MeshDropPhone";
+const BUS_NAME: &str = "org.mpris.MediaPlayer2.ReeforaDropPhone";
 const OBJECT: &str = "/org/mpris/MediaPlayer2";
 const ROOT: &str = "org.mpris.MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -61,7 +61,7 @@ pub(crate) fn root_properties(session: Option<&Session>) -> HashMap<&'static str
         ("CanRaise", owned(false.into())),
         ("HasTrackList", owned(false.into())),
         ("Identity", owned(identity.into())),
-        ("DesktopEntry", owned("meshdrop".into())),
+        ("DesktopEntry", owned("reefora-drop".into())),
         ("SupportedUriSchemes", owned(Vec::<String>::new().into())),
         ("SupportedMimeTypes", owned(Vec::<String>::new().into())),
     ])
@@ -150,7 +150,7 @@ impl Root {
         self.0.with(|s| s.map_or("Reefora Drop Phone".to_string(), |s| format!("Reefora Drop · {}", s.model)))
     }
     #[zbus(property)]
-    fn desktop_entry(&self) -> String { "meshdrop".into() }
+    fn desktop_entry(&self) -> String { "reefora-drop".into() }
     #[zbus(property)]
     fn supported_uri_schemes(&self) -> Vec<String> { vec![] }
     #[zbus(property)]
@@ -234,7 +234,7 @@ fn update(connection: &Connection, shared: &Shared, session: Option<Session>, ow
     let Some(session) = session else {
         if std::mem::take(owned_name) {
             if let Err(error) = connection.release_name(BUS_NAME) {
-                eprintln!("meshdrop-helper: release {BUS_NAME}: {error}");
+                eprintln!("reefora-drop-helper: release {BUS_NAME}: {error}");
             }
         }
         return Ok(());

@@ -1,5 +1,5 @@
-# Run by the Windows installer: puts <MeshDrop>\bin (the meshdrop command) on the system PATH, or
-# takes it off again (what /usr/bin/meshdrop is on Ubuntu). Usage: meshdrop-path.ps1 add|remove <dir>
+# Run by the Windows installer: puts <Reefora Drop>\bin (the reefora-drop command) on the system PATH, or
+# takes it off again (what /usr/bin/reefora-drop is on Ubuntu). Usage: meshdrop-path.ps1 add|remove <dir>
 # The registry value is edited as is (REG_EXPAND_SZ, %SystemRoot% and friends left unexpanded).
 param([Parameter(Mandatory)][ValidateSet('add', 'remove')][string]$Action, [Parameter(Mandatory)][string]$Dir)
 $ErrorActionPreference = 'Stop'

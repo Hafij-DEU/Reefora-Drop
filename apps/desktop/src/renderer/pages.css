@@ -2078,3 +2078,21 @@ html.tablet.tablet-dock-on .settings-fab {
 .release-kind.new { --k: #059669; }
 .release-kind.fixed { --k: #d97706; }
 .release-kind.removed { --k: #64748b; }
+
+/* a new version is out */
+.update-dialog { width: min(520px, calc(100vw - 32px)); }
+.update-dialog > p { margin: 0 0 10px; }
+.update-dialog ul { margin: 0 0 14px; padding-inline-start: 1.3em; }
+.update-dialog li + li { margin-top: 6px; }
+.update-progress { width: 100%; margin: 0 0 14px; accent-color: var(--accent); }
+.update-dialog .row { flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---- Get the Android app ------------------------------------------------------------------------ */
+.get-android { text-align: start; }
+.setup .get-android { margin-bottom: 18px; }
+.get-android-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; margin-top: 14px; }
+.get-android-qr ol { flex: 1 1 240px; margin: 0; padding-inline-start: 20px; }
+.get-android-qr li { margin: 8px 0; }
+.get-android-qr li.muted { list-style: none; margin-inline-start: -20px; }
+.get-android-wait { width: 190px; height: 190px; border-radius: 12px; opacity: .25; }
+.get-android-phone { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

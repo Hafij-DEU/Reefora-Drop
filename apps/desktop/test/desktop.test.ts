@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { AUTOSTART_NAME, autostartFile, gnomeShortcutCommands, installNautilusScript, NAUTILUS_SCRIPT, parseStrList, sendArgs, setAutostart, validBinding } from '../src/main/desktop.ts';
+import { adoptOldNames, AUTOSTART_NAME, autostartFile, gnomeShortcutCommands, installNautilusScript, NAUTILUS_SCRIPT, parseStrList, sendArgs, setAutostart, validBinding } from '../src/main/desktop.ts';
 
 const tmps: string[] = [];
 afterEach(() => {
@@ -14,8 +14,8 @@ const BASE = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings';
 
 describe('autostart', () => {
   it('starts hidden at login', () => {
-    const f = autostartFile('/opt/MeshDrop/meshdrop-desktop');
-    expect(f).toContain('Exec=/opt/MeshDrop/meshdrop-desktop --hidden');
+    const f = autostartFile('/opt/ReeforaDrop/reefora-drop-desktop');
+    expect(f).toContain('Exec=/opt/ReeforaDrop/reefora-drop-desktop --hidden');
     expect(f).toContain('X-GNOME-Autostart-enabled=true');
     expect(f.startsWith('[Desktop Entry]\n')).toBe(true);
   });
@@ -27,9 +27,9 @@ describe('autostart', () => {
   it('writes and removes the autostart entry', () => {
     const dir = mkdtempSync(join(tmpdir(), 'md-auto-'));
     tmps.push(dir);
-    setAutostart(true, '/opt/MeshDrop/meshdrop-desktop', dir);
+    setAutostart(true, '/opt/ReeforaDrop/reefora-drop-desktop', dir);
     expect(readFileSync(join(dir, AUTOSTART_NAME), 'utf8')).toContain('--hidden');
-    setAutostart(false, '/opt/MeshDrop/meshdrop-desktop', dir);
+    setAutostart(false, '/opt/ReeforaDrop/reefora-drop-desktop', dir);
     expect(existsSync(join(dir, AUTOSTART_NAME))).toBe(false);
     setAutostart(false, '/x', dir); // already off: no error
   });
@@ -37,11 +37,11 @@ describe('autostart', () => {
 
 describe('GNOME shortcut', () => {
   it('appends a new custom keybinding and keeps the existing ones', () => {
-    const cmds = gnomeShortcutCommands('<Primary><Alt>c', '/opt/MeshDrop/meshdrop-desktop', [`${BASE}/custom0/`]);
+    const cmds = gnomeShortcutCommands('<Primary><Alt>c', '/opt/ReeforaDrop/reefora-drop-desktop', [`${BASE}/custom0/`]);
     expect(cmds[0]).toEqual(['gsettings', 'set', 'org.gnome.settings-daemon.plugins.media-keys', 'custom-keybindings', `['${BASE}/custom0/', '${BASE}/custom1/']`]);
     const schema = `org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:${BASE}/custom1/`;
     expect(cmds).toContainEqual(['gsettings', 'set', schema, 'name', 'Reefora Drop: send clipboard']);
-    expect(cmds).toContainEqual(['gsettings', 'set', schema, 'command', '/opt/MeshDrop/meshdrop-desktop --send-clipboard']);
+    expect(cmds).toContainEqual(['gsettings', 'set', schema, 'command', '/opt/ReeforaDrop/reefora-drop-desktop --send-clipboard']);
     expect(cmds).toContainEqual(['gsettings', 'set', schema, 'binding', '<Primary><Alt>c']);
   });
 
@@ -85,12 +85,39 @@ describe('Files right-click script', () => {
     try {
       const f = join(d, 'x.txt');
       writeFileSync(f, 'x');
-      expect(sendArgs(['/usr/bin/meshdrop-desktop', '--send', f, 'relative.txt', join(d, 'missing')])).toEqual([f]);
-      expect(sendArgs(['/usr/bin/meshdrop-desktop', '--hidden'])).toEqual([]);
+      expect(sendArgs(['/usr/bin/reefora-drop-desktop', '--send', f, 'relative.txt', join(d, 'missing')])).toEqual([f]);
+      expect(sendArgs(['/usr/bin/reefora-drop-desktop', '--hidden'])).toEqual([]);
       // Explorer's Send to passes Windows paths (C:\...); a drive-relative one is not absolute
       if (process.platform === 'win32') expect(sendArgs(['MeshDrop.exe', '--send', f, 'C:x.txt'])).toEqual([f]);
     } finally {
       rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  it('takes over what named MeshDrop: autostart, the dock and "open with"', async () => {
+    const config = mkdtempSync(join(tmpdir(), 'md-adopt-'));
+    try {
+      const exe = '/opt/ReeforaDrop/reefora-drop-desktop';
+      const old = join(config, 'autostart', 'io.github.hafijbge.meshdrop.desktop');
+      const calls: string[][] = [];
+      const run = (answer: string) => async (cmd: string, args: string[]) => {
+        calls.push([cmd, ...args]);
+        return args[0] === 'get' ? answer : '';
+      };
+      await adoptOldNames(exe, run("['a.desktop']\n"), config);
+      expect(readdirSync(config)).toEqual([]);
+      expect(calls).toHaveLength(1);
+
+      mkdirSync(join(config, 'autostart'));
+      writeFileSync(old, 'Exec=/opt/MeshDrop/meshdrop-desktop --hidden');
+      writeFileSync(join(config, 'mimeapps.list'), '[Default Applications]\nx-scheme-handler/a=meshdrop.desktop\nb=x.desktop;meshdrop.desktop;\nc=notmeshdrop.desktop\n');
+      await adoptOldNames(exe, run("['a.desktop', 'meshdrop.desktop']\n"), config);
+      expect(readdirSync(join(config, 'autostart'))).toEqual([AUTOSTART_NAME]);
+      expect(readFileSync(join(config, 'autostart', AUTOSTART_NAME), 'utf8')).toContain(`Exec=${exe} --hidden`);
+      expect(readFileSync(join(config, 'mimeapps.list'), 'utf8')).toBe('[Default Applications]\nx-scheme-handler/a=reefora-drop.desktop\nb=x.desktop;reefora-drop.desktop;\nc=notmeshdrop.desktop\n');
+      expect(calls.at(-1)).toEqual(['gsettings', 'set', 'org.gnome.shell', 'favorite-apps', "['a.desktop', 'reefora-drop.desktop']"]);
+    } finally {
+      rmSync(config, { recursive: true, force: true });
     }
   });
 });

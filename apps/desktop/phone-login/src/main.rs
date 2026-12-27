@@ -35,7 +35,7 @@ const MAX_PACKET: usize = 2048;
 const BOOT_WINDOW: u64 = 300;
 const APPROVAL_WINDOW: u64 = 90;
 const SIGN_CONTEXT: &str = "meshdrop-phone-login-v1\napprove\n";
-const ROOT: &str = "/opt/MeshDrop/resources/phone-login";
+const ROOT: &str = "/opt/ReeforaDrop/resources/phone-login";
 const RUNTIME: &str = "/run/meshdrop-phone-login";
 const STATE: &str = "/var/lib/meshdrop-phone-login";
 const UNIT: &str = "meshdrop-phone-login.service";
@@ -43,12 +43,12 @@ const PAM: &str = "/etc/pam.d/gdm-password";
 const COMMON_AUTH: &str = "@include common-auth\n";
 const PAM_ENTRY: &str = concat!(
     "auth [success=1 default=ignore] pam_exec.so quiet seteuid ",
-    "/opt/MeshDrop/resources/phone-login/meshdrop-phone-login verify # MeshDrop phone sign-in\n",
+    "/opt/ReeforaDrop/resources/phone-login/meshdrop-phone-login verify # MeshDrop phone sign-in\n",
     "auth substack common-auth # MeshDrop phone sign-in\n",
     "auth required pam_permit.so # MeshDrop phone sign-in\n",
 );
-const PAM_EXEC_LINE: &str = "auth [success=1 default=ignore] pam_exec.so quiet seteuid /opt/MeshDrop/resources/phone-login/meshdrop-phone-login verify # MeshDrop phone sign-in\n";
-const PAM_KEYRING_LINE: &str = "auth [success=1 default=ignore] /opt/MeshDrop/resources/phone-login/libpam_meshdrop_phone.so # MeshDrop phone sign-in\n";
+const PAM_EXEC_LINE: &str = "auth [success=1 default=ignore] pam_exec.so quiet seteuid /opt/ReeforaDrop/resources/phone-login/meshdrop-phone-login verify # MeshDrop phone sign-in\n";
+const PAM_KEYRING_LINE: &str = "auth [success=1 default=ignore] /opt/ReeforaDrop/resources/phone-login/libpam_meshdrop_phone.so # MeshDrop phone sign-in\n";
 const SPKI_P256: [u8; 26] = [
     0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
     0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
@@ -578,7 +578,7 @@ fn pam_config(current: &str) -> Result<Option<String>> {
         if (current.matches(PAM_ENTRY).count() + current.matches(&upgraded).count()) != 1
             || current.matches("# MeshDrop phone sign-in").count() != 3
         {
-            return Err("The MeshDrop GDM entry was modified.".into());
+            return Err("The Reefora Drop GDM entry was modified.".into());
         }
         return Ok(None);
     }
@@ -602,6 +602,69 @@ fn systemctl(args: &[&str]) -> Result<()> {
         return Ok(());
     }
     Err("Ubuntu could not start Reefora Drop’s boot service.".into())
+}
+
+/// Installs the boot service from the package, starts it and waits for its socket.
+fn start_service() -> Result<()> {
+    write_atomic(
+        &Path::new("/etc/systemd/system").join(UNIT),
+        &fs::read(Path::new(ROOT).join(UNIT))?,
+        0o644,
+    )?;
+    systemctl(&["daemon-reload"])?;
+    systemctl(&["enable", UNIT])?;
+    systemctl(&["restart", UNIT])?;
+    for _ in 0..25 {
+        if Path::new(RUNTIME).join("control").exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// The GDM file with phone sign-in under the app's present name: MeshDrop's own lines moved to the new
+/// folder, or, when removing MeshDrop took them out, added again.
+fn migrated_pam(current: &str, keyring: bool) -> Result<String> {
+    let moved = current.replace("/opt/MeshDrop/resources/phone-login/", &format!("{ROOT}/"));
+    let entry = pam_config(&moved)?.unwrap_or(moved);
+    Ok(if keyring {
+        entry.replace(PAM_EXEC_LINE, PAM_KEYRING_LINE)
+    } else {
+        entry
+    })
+}
+
+/// Run by the package that took MeshDrop's place: a phone that was paired keeps signing this account in.
+fn migrate() -> Result<()> {
+    let state = fs::canonicalize(STATE)?;
+    let pair: Pairing = read_state(&state.join("pair.json"))?;
+    if pair.key.is_none() || !account_has_password(&pair.account)? {
+        return Ok(());
+    }
+    let program = Path::new(ROOT).join("meshdrop-phone-login");
+    let module = Path::new(ROOT).join("libpam_meshdrop_phone.so");
+    let service = Path::new(ROOT).join(UNIT);
+    let pam = Path::new(PAM);
+    for path in program.ancestors().chain([&*module, &*service, pam]) {
+        trusted(path)?;
+    }
+    let original = fs::read_to_string(pam)?;
+    let mode = fs::metadata(pam)?.mode() & 0o777;
+    let updated = migrated_pam(&original, state.join("keyring-private.pem").exists())?;
+    start_service()?;
+    if updated != original {
+        write_atomic(pam, updated.as_bytes(), mode)?;
+    }
+    if pair.auto_select {
+        // Without these, signing in still works after a click.
+        for result in [greeter::install(), lockscreen::install()] {
+            if let Err(error) = result {
+                eprintln!("{error}");
+            }
+        }
+    }
+    Ok(())
 }
 
 fn enroll(account: &str) -> Result<Value> {
@@ -632,19 +695,7 @@ fn enroll(account: &str) -> Result<Value> {
     let original = fs::read_to_string(pam)?;
     let configuration = pam_config(&original)?;
     let mode = fs::metadata(pam)?.mode() & 0o777;
-    write_atomic(
-        &Path::new("/etc/systemd/system").join(UNIT),
-        &fs::read(service)?,
-        0o644,
-    )?;
-    systemctl(&["daemon-reload"])?;
-    systemctl(&["enable", "--now", UNIT])?;
-    for _ in 0..25 {
-        if Path::new(RUNTIME).join("control").exists() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
+    start_service()?;
     let response = control("enroll", account)?;
     if let Some(configuration) = configuration {
         if fs::read_to_string(pam)? != original {
@@ -706,6 +757,10 @@ fn execute(action: &str) -> Result<bool> {
     }
     if action == "verify" {
         return authorize_local_gdm();
+    }
+    if action == "migrate" {
+        migrate()?;
+        return Ok(true);
     }
     let account = local_account(env::var("PKEXEC_UID")?.parse()?)?;
     let value = match action {
@@ -948,6 +1003,23 @@ mod tests {
         assert!(updated.contains("@include common-account\n"));
         assert!(pam_config(&updated)?.is_none());
         assert!(pam_config("auth required pam_permit.so\n").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn meshdrops_sign_in_moves_to_the_new_folder() -> Result<()> {
+        let stock = "#%PAM-1.0\nauth requisite pam_nologin.so\n@include common-auth\n@include common-account\n";
+        let old = |text: &str| text.replace("/opt/ReeforaDrop/", "/opt/MeshDrop/");
+        let with_code = stock.replace(COMMON_AUTH, PAM_ENTRY);
+        let with_keyring = with_code.replace(PAM_EXEC_LINE, PAM_KEYRING_LINE);
+        // removed together with MeshDrop, or still there with the old folder
+        for current in [stock.to_owned(), old(&with_code), with_code.clone()] {
+            assert_eq!(migrated_pam(&current, false)?, with_code);
+            assert_eq!(migrated_pam(&current, true)?, with_keyring);
+        }
+        assert_eq!(migrated_pam(&old(&with_keyring), true)?, with_keyring);
+        assert!(!migrated_pam(&old(&with_keyring), true)?.contains("/opt/MeshDrop"));
+        assert!(migrated_pam("auth required pam_permit.so\n", false).is_err());
         Ok(())
     }
 }

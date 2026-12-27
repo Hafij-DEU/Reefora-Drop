@@ -1,26 +1,26 @@
 <div align="center">
 
-<img src="docs/media/icon.webp" width="96" height="96" alt="MeshDrop">
+<img src="docs/media/icon.webp" width="96" height="96" alt="Reefora Drop">
 
 # Reefora Drop
 
-Formerly **MeshDrop**. The package, the `meshdrop` command and this repository keep the old name.
+Formerly **MeshDrop**. The new version installs over it and keeps your devices and settings; the old `meshdrop` command still works. The Android app keeps its old package name, so it updates in place.
 
 **Your devices, one private mesh.** Send files, text and your clipboard between your Ubuntu PC and Android
 phones, control the PC from the phone, watch videos together, and pick up a page on another device where you
 left off. End-to-end encrypted, no account, no third-party server.
 
-[![Latest release](https://img.shields.io/github/v/release/Hafij-DEU/MeshDrop?label=release&color=7c3aed)](https://github.com/Hafij-DEU/MeshDrop/releases/latest)
-[![CI](https://github.com/Hafij-DEU/MeshDrop/actions/workflows/ci.yml/badge.svg)](https://github.com/Hafij-DEU/MeshDrop/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/Hafij-DEU/MeshDrop/actions/workflows/codeql.yml/badge.svg)](https://github.com/Hafij-DEU/MeshDrop/actions/workflows/codeql.yml)
+[![Latest release](https://img.shields.io/github/v/release/Hafij-DEU/Reefora-Drop?label=release&color=7c3aed)](https://github.com/Hafij-DEU/Reefora-Drop/releases/latest)
+[![CI](https://github.com/Hafij-DEU/Reefora-Drop/actions/workflows/ci.yml/badge.svg)](https://github.com/Hafij-DEU/Reefora-Drop/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Hafij-DEU/Reefora-Drop/actions/workflows/codeql.yml/badge.svg)](https://github.com/Hafij-DEU/Reefora-Drop/actions/workflows/codeql.yml)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-.deb-E95420?logo=ubuntu&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows%2011-.exe-0078D4?logo=windows11&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-[**Download for Ubuntu**](https://github.com/Hafij-DEU/MeshDrop/releases) ·
-[**Download for Windows**](https://github.com/Hafij-DEU/MeshDrop/releases/latest) ·
-[**Download for Android**](https://github.com/Hafij-DEU/MeshDrop/releases) ·
+[**Download for Ubuntu**](https://github.com/Hafij-DEU/Reefora-Drop/releases) ·
+[**Download for Windows**](https://github.com/Hafij-DEU/Reefora-Drop/releases/latest) ·
+[**Download for Android**](https://github.com/Hafij-DEU/Reefora-Drop/releases) ·
 [Features](#features) · [Screenshots](#screenshots) · [Guide](#guide)
 
 <img src="docs/media/demo.gif" width="800" alt="Reefora Drop on the PC: Home, Send, Watch party, Remote, Continue, then switching to the light theme">
@@ -136,15 +136,15 @@ grab the PC clipboard, a party drop board, LocalSend compatible, light & dark th
 
 | | |
 |---|---|
-| **Ubuntu** | Download `meshdrop_<version>_amd64.deb` from the newest release that has one on [Releases](https://github.com/Hafij-DEU/MeshDrop/releases), then `sudo apt install ./meshdrop_*_amd64.deb`. Or install and update it with **Reefora Hub**. |
-| **Windows 11** | Download `MeshDrop-Setup-<version>.exe` from [Releases](https://github.com/Hafij-DEU/MeshDrop/releases/latest) and run it (it asks for administrator once). It adds Reefora Drop to the Start menu, a firewall rule so your phone can reach it, the `meshdrop` command and Explorer's right-click **Send to → Reefora Drop**. Sound, camera and microphone streaming are Linux-only for now. |
-| **Android 10+** | Download `MeshDrop-<version>.apk` from the newest release that has one on [Releases](https://github.com/Hafij-DEU/MeshDrop/releases) and open it on the phone. |
-| **Browser extension** | `meshdrop-extension-<version>.zip` (for *Continue*). Reefora Hub installs it too: Reefora Drop card → **Extension**. |
+| **Ubuntu** | Download `reefora-drop_<version>_amd64.deb` from the newest release that has one on [Releases](https://github.com/Hafij-DEU/Reefora-Drop/releases), then `sudo apt install ./reefora-drop_*_amd64.deb`. Or install and update it with **Reefora Hub**. |
+| **Windows 11** | Download `ReeforaDrop-Setup-<version>.exe` from [Releases](https://github.com/Hafij-DEU/Reefora-Drop/releases/latest) and run it (it asks for administrator once). It adds Reefora Drop to the Start menu, a firewall rule so your phone can reach it, the `reefora-drop` command and Explorer's right-click **Send to → Reefora Drop**. Sound, camera and microphone streaming are Linux-only for now. |
+| **Android 10+** | Download `MeshDrop-<version>.apk` from the newest release that has one on [Releases](https://github.com/Hafij-DEU/Reefora-Drop/releases) and open it on the phone. |
+| **Browser extension** | `reefora-drop-extension-<version>.zip` (for *Continue*). Reefora Hub installs it too: Reefora Drop card → **Extension**. |
 
 1. **Open Reefora Drop** on the PC and the phone. On the same Wi-Fi they appear under *Nearby*.
 2. **Pair:** tap the device's card (or *Add by address*). Both screens show the same 6-digit code. Pair only if
    they match.
-3. **Send:** tick devices, add files, press **Send**. Files land in `~/Downloads/MeshDrop` on the PC and
+3. **Send:** tick devices, add files, press **Send**. Files land in `~/Downloads/Reefora Drop` on the PC and
    `Download/MeshDrop` on the phone.
 4. **Away from home?** Make the PC your hub (More → Mesh → *Create a mesh*, then *Invite a device* and scan the
    QR code on the phone), and give it an internet address. See [Reach your PC from anywhere](#reach-your-pc-from-anywhere).
@@ -157,7 +157,7 @@ grab the PC clipboard, a party drop board, LocalSend compatible, light & dark th
 <details>
 <summary><b>🖥️ The PC app</b></summary>
 
-The package installs the app (Reefora Drop in the app grid, `/opt/MeshDrop`) and the `meshdrop` command line in
+The package installs the app (Reefora Drop in the app grid, `/opt/ReeforaDrop`) and the `reefora-drop` command line in
 `/usr/bin`.
 
 - Closing the window keeps Reefora Drop running in the tray, so it keeps receiving.
@@ -212,7 +212,7 @@ More → Remote, on the phone and on the PC:
 - **PC browser → phone:** add the **Reefora Drop Handoff** browser extension once (Reefora Hub → Reefora Drop →
   *Extension*, or Home → Continue on phone → "Get the extension folder"). Then in `brave://extensions`,
   `chrome://extensions` or `opera://extensions`, turn on Developer mode and *Load unpacked* the
-  **MeshDrop Browser Extension** folder in Documents. On the phone, Home → **Continue from PC** opens the page
+  **Reefora Drop Browser Extension** folder in Documents. On the phone, Home → **Continue from PC** opens the page
   your PC browser shows: the same scroll position, and for YouTube the same second. The extension talks only
   to Reefora Drop on this PC (127.0.0.1).
 - **Phone → PC:** in Chrome, YouTube or any app, Share → **Continue on PC**. A video playing on the phone
@@ -265,7 +265,7 @@ name; tick the devices to sync each folder with, on both devices.
 - Sync never goes through the hub, only over the LAN.
 
 **Photo backup** (Android): new camera photos and videos go to the PC by themselves on the same Wi-Fi, into
-`~/Pictures/MeshDrop Backup/<phone name>/`.
+`~/Pictures/Reefora Drop Backup/<phone name>/`.
 
 </details>
 
@@ -332,7 +332,7 @@ CGNAT and suggests a way in:
 | **Port forwarding** | a public IP; a free duckdns.org name (Reefora Drop gets a Let's Encrypt certificate and asks the router via UPnP/NAT-PMP) | ❌ |
 
 The address becomes the hub's internet address: your devices use it when they are away, and watch parties and
-internet links point at it. From a terminal: `meshdrop hub reach detect | tailscale | cloudflare HOST |
+internet links point at it. From a terminal: `reefora-drop hub reach detect | tailscale | cloudflare HOST |
 port-forward NAME --token-file F [--manual] | off`.
 
 <details>
@@ -341,7 +341,7 @@ port-forward NAME --token-file F [--manual] | off`.
 When the hub PC is off, a **relay hub** keeps sends, waiting files and internet links going. It is one of
 your mesh devices that is always on (a cheap VPS or a second PC) at a public `wss://` address.
 
-1. On that machine: `meshdrop join <invite>`, then run `meshdrop listen` as a service, with a TLS proxy or
+1. On that machine: `reefora-drop join <invite>`, then run `reefora-drop listen` as a service, with a TLS proxy or
    tunnel in front of its loopback port 53319 (for example Caddy: `reverse_proxy 127.0.0.1:53319`).
 2. On the hub PC: Mesh → Relay hubs → enter `wss://relay.example.com/mesh/v1/hub` → Save.
 
@@ -353,17 +353,17 @@ never holds the mesh key.
 ## Command line
 
 ```text
-meshdrop id                         this device's id
-meshdrop listen                     receive until Ctrl-C (or run it as a service)
-meshdrop pair <host[:port]> <name>  trust a device by address (both sides)
-meshdrop send <device|all> <path…>  send files or folders (--text "..." for text)
-meshdrop outbox / resume            unfinished sends
-meshdrop guest                      a guest QR link for a browser on this network
-meshdrop link create|list|revoke    encrypted internet links
-meshdrop hub init / invite / join / members / hub revoke / hub relays / hub reach / hub recovery-export
+reefora-drop id                         this device's id
+reefora-drop listen                     receive until Ctrl-C (or run it as a service)
+reefora-drop pair <host[:port]> <name>  trust a device by address (both sides)
+reefora-drop send <device|all> <path…>  send files or folders (--text "..." for text)
+reefora-drop outbox / resume            unfinished sends
+reefora-drop guest                      a guest QR link for a browser on this network
+reefora-drop link create|list|revoke    encrypted internet links
+reefora-drop hub init / invite / join / members / hub revoke / hub relays / hub reach / hub recovery-export
 ```
 
-Every command takes `--home DIR` to use another config folder. `meshdrop --help` lists all options.
+Every command takes `--home DIR` to use another config folder. `reefora-drop --help` lists all options.
 
 ## Development
 

@@ -12,6 +12,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir, networkInterfaces } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { renamedDir } from '@meshdrop/core/src/paths.ts';
 import QRCode from 'qrcode';
 import { liveListener, type Engine, type EngineEvent, type EngineOptions, type SendItem } from '@meshdrop/core/src/engine.ts';
 import { createEngine, engineKind } from '@meshdrop/core/src/engine-select.ts';
@@ -1201,7 +1202,7 @@ export class AppController extends EventEmitter {
 
   #syncView(e: Engine): SyncView {
     const st = e.syncStatus();
-    const def = join(homedir(), 'MeshDrop Sync');
+    const def = renamedDir(homedir(), 'Reefora Drop Sync', 'MeshDrop Sync');
     return {
       folders: st.folders.map((f) => ({ ...f, partners: f.partners.map((p) => ({ ...p, ...(p.last ? { last: { ...p.last } } : {}) })) })),
       suggested: st.folders.some((f) => f.folder === def) ? '' : def,

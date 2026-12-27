@@ -62,7 +62,7 @@ impl Settings {
             save_dir: dirs::download_dir()
                 .or_else(dirs::home_dir)
                 .unwrap_or_else(|| home.to_owned())
-                .join("MeshDrop")
+                .join("Reefora Drop")
                 .join("Second screen"),
             trust_path,
             trust,

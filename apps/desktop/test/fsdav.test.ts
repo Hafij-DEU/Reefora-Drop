@@ -8,8 +8,8 @@ import { rustCoreAvailable, type RustEngine } from '@meshdrop/core/src/rust-engi
 import { FsDav } from '../src/main/fsdav.ts';
 import { FS_READ, fsReply } from '../src/main/fsshare.ts';
 
-// both servers: the TypeScript one and, once built, the Rust one (meshdrop-helper fsdav)
-const HELPER = join(__dirname, '..', 'build', 'meshdrop-helper');
+// both servers: the TypeScript one and, once built, the Rust one (reefora-drop-helper fsdav)
+const HELPER = join(__dirname, '..', 'build', 'reefora-drop-helper');
 // 'core': the Rust engine's own bridge, over a real mesh link between two paired engines
 const IMPLS: [string, string | undefined][] = [
   ['TypeScript', undefined],

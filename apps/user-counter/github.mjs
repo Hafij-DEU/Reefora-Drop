@@ -82,13 +82,16 @@ export async function releases({ repo, path }, env, now = Date.now()) {
   return kept?.status === 200 ? kept : { status: 503 }; // limited or down: the last answer is better than none
 }
 
+/** Public answers: Reefora Scan asks from its page. */
+const OPEN = { 'access-control-allow-origin': '*' };
+
 export async function answer(request, path, query, env) {
   const what = allowed(path, query, (env.REPO_OWNERS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
-  if (!what) return Response.json({ error: 'not found' }, { status: 404 });
+  if (!what) return Response.json({ error: 'not found' }, { status: 404, headers: OPEN });
   const { status, body } = await releases(what, env).catch(() => ({ status: 503 }));
-  if (status !== 200) return Response.json({ error: status === 404 ? 'not found' : 'try GitHub' }, { status, headers: { 'cache-control': 'no-store' } });
+  if (status !== 200) return Response.json({ error: status === 404 ? 'not found' : 'try GitHub' }, { status, headers: { ...OPEN, 'cache-control': 'no-store' } });
   const etag = `W/"${await digest(body)}"`;
-  const headers = { etag, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' };
+  const headers = { ...OPEN, etag, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' };
   return request.headers.get('if-none-match') === etag ? new Response(null, { status: 304, headers }) : new Response(body, { headers });
 }
 

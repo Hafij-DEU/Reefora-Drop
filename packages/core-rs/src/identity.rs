@@ -31,20 +31,32 @@ pub fn device_id_of(cert_der: &[u8]) -> String {
     sha256_hex(cert_der)
 }
 
-/// The config dir: $MESHDROP_HOME, else $XDG_CONFIG_HOME/meshdrop, else ~/.config/meshdrop; on Windows
-/// %LOCALAPPDATA%\MeshDrop (local, not roaming: a device's keys never follow the user to another PC).
+/// `parent/now`, or `parent/before` when only that one is there: folders from the time the app was called
+/// MeshDrop stay in use (settings until the app moves them, received files, photo backups).
+pub fn renamed_dir(parent: &std::path::Path, now: &str, before: &str) -> PathBuf {
+    let (dir, old) = (parent.join(now), parent.join(before));
+    if !dir.exists() && old.exists() {
+        old
+    } else {
+        dir
+    }
+}
+
+/// The config dir: $MESHDROP_HOME, else $XDG_CONFIG_HOME/reefora-drop, else ~/.config/reefora-drop; on Windows
+/// %LOCALAPPDATA%\ReeforaDrop (local, not roaming: a device's keys never follow the user to another PC).
+/// The desktop app moves MeshDrop's folder there (core/src/paths.ts); until then that one is used.
 pub fn config_dir() -> PathBuf {
     if let Some(h) = std::env::var_os("MESHDROP_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(h);
     }
     if let Some(x) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
-        return PathBuf::from(x).join("meshdrop");
+        return renamed_dir(&PathBuf::from(x), "reefora-drop", "meshdrop");
     }
     if cfg!(windows) {
         let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from);
-        return local.unwrap_or_else(|| crate::os::home().join("AppData").join("Local")).join("MeshDrop");
+        return renamed_dir(&local.unwrap_or_else(|| crate::os::home().join("AppData").join("Local")), "ReeforaDrop", "MeshDrop");
     }
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config").join("meshdrop")
+    renamed_dir(&PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"), "reefora-drop", "meshdrop")
 }
 
 pub fn pem_encode(label: &str, der: &[u8]) -> String {

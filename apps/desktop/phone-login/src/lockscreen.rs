@@ -71,7 +71,7 @@ pub fn install() -> Result<()> {
         "[Service]\n",
         "RuntimeDirectory=meshdrop-shell\n",
         "RuntimeDirectoryMode=0700\n",
-        "ExecStartPre=-/opt/MeshDrop/resources/phone-login/meshdrop-phone-login unlock-prepare %t/meshdrop-shell\n",
+        "ExecStartPre=-/opt/ReeforaDrop/resources/phone-login/meshdrop-phone-login unlock-prepare %t/meshdrop-shell\n",
         "Environment=G_RESOURCE_OVERLAYS=/org/gnome/shell/ui=%t/meshdrop-shell\n",
     );
     for drop_in in DROP_INS {

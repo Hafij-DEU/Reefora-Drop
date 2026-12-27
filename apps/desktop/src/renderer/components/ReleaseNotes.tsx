@@ -24,6 +24,13 @@ function atOrBefore(a: string, b: string): boolean {
 // Newest first. Every nightly adds its entry here together with its What's new entry below.
 const pageChanges: readonly { version: string; changes: readonly PageChange[] }[] = [
   {
+    version: '0.17.0',
+    changes: [
+      { page: 'General', kind: 'new', text: 'Updates: the daily check for new versions, and Check now.' },
+      { page: 'General', kind: 'new', on: 'phone', text: 'Updates: the daily check for new versions, and Check now.' },
+    ],
+  },
+  {
     version: '0.16.0',
     changes: [
       { page: 'Google Drive', kind: 'new', text: 'Free access and Full Drive access explained; ask for Full Drive access here, or use your own Google keys.' },
@@ -591,6 +598,20 @@ const pageChanges: readonly { version: string; changes: readonly PageChange[] }[
 ];
 
 const releases = [
+  {
+    version: '0.17.0',
+    date: '2026-12-27',
+    features: [],
+    items: [
+      ['New', 'Get Reefora Drop on your phone: at the first start, and under Devices, the PC shows a QR code that downloads the Android app. Or connect the phone by USB or wireless debugging and the PC installs it.'],
+      ['New', 'A pop-up tells you when a new version is out, and what is new in it. Choose Update, Later or Skip this version. Nothing is downloaded or installed until you press the button.'],
+      ['New', 'One press on Update does the rest on Ubuntu, Debian, Windows and Android: it downloads the new version, shows the progress, compares the checksum and starts the installation. An update waits while files are being transferred.'],
+      ['New', 'Reefora Drop looks for a new version once a day. Settings › General › Updates has the switch and a Check now button.'],
+      ['Improved', 'On Ubuntu and Windows the program itself is now called Reefora Drop everywhere: the package, the folders and the command reefora-drop. It installs over MeshDrop and takes over your devices, settings, sign-ins and history. The old command meshdrop still works.'],
+      ['Improved', 'Your received files, photo backups and synced folders stay where they are. New installations use folders called Reefora Drop.'],
+      ['Improved', 'The Android app keeps its identity, so it updates in place and keeps everything.'],
+    ],
+  },
   {
     version: '0.16.0',
     date: '2026-12-24',

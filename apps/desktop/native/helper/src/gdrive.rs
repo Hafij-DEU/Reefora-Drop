@@ -55,7 +55,7 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
 pub fn run_scan(args: &[String]) -> Result<()> {
     let dir = args
         .first()
-        .context("usage: meshdrop-helper gdrive-scan <dir>")?;
+        .context("usage: reefora-drop-helper gdrive-scan <dir>")?;
     let root = PathBuf::from(dir);
     let mut paths = Vec::new();
     collect_files(&root, &mut paths);
@@ -94,7 +94,7 @@ pub fn run_scan(args: &[String]) -> Result<()> {
 pub fn run_watch(args: &[String]) -> Result<()> {
     let dir = args
         .first()
-        .context("usage: meshdrop-helper gdrive-watch <dir>")?;
+        .context("usage: reefora-drop-helper gdrive-watch <dir>")?;
     let (tx, rx) = mpsc::channel();
     let mut watcher = RecommendedWatcher::new(
         move |res| {

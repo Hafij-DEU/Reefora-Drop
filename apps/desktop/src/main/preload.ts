@@ -15,6 +15,16 @@ const api = {
     ipcRenderer.on('meshdrop:gdriveUploadProgress', listener);
     return () => ipcRenderer.removeListener('meshdrop:gdriveUploadProgress', listener);
   },
+  onAndroidInstallProgress: (cb: (percent: number) => void) => {
+    const listener = (_event: unknown, percent: number) => cb(percent);
+    ipcRenderer.on('meshdrop:androidInstallProgress', listener);
+    return () => ipcRenderer.removeListener('meshdrop:androidInstallProgress', listener);
+  },
+  onUpdateProgress: (cb: (percent: number) => void) => {
+    const listener = (_event: unknown, percent: number) => cb(percent);
+    ipcRenderer.on('meshdrop:updateProgress', listener);
+    return () => ipcRenderer.removeListener('meshdrop:updateProgress', listener);
+  },
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   ...Object.fromEntries(
     [
@@ -23,7 +33,7 @@ const api = {
       'importRecovery', 'setSettings', 'phoneApps', 'openInbox', 'reveal', 'openFile', 'thumb', 'unpair', 'takeSharedItems', 'registerClipboardShortcut', 'openConfigFolder',
       'guestStart', 'guestEnd', 'guestShare', 'guestUnshare', 'guestAccept', 'guestReject', 'linkCreate', 'linkRevoke', 'reachDetect', 'reachSet', 'syncPut', 'syncRemove', 'syncNow', 'openSyncFolder',
       'phoneLoginStatus', 'phoneLoginCreate', 'phoneLoginForget', 'phoneKeyringSet', 'phoneLoginAutoSelectSet',
-      'setLang', 'setTitleBarColors', 'systemAccentColor', 'installTimestamp', 'phoneMediaState', 'phoneMediaViews', 'phoneMediaControl',
+      'setLang', 'setTitleBarColors', 'systemAccentColor', 'installTimestamp', 'updateLatest', 'updateInstall', 'androidApp', 'androidPhones', 'androidInstall', 'phoneMediaState', 'phoneMediaViews', 'phoneMediaControl',
       'gdriveState', 'gdriveSaveConfig', 'gdriveAuthStart', 'gdriveSetOwnKeys', 'gdriveRequestAccess', 'gdriveCheckAccess', 'gdriveLogout', 'gdriveRefreshAbout', 'gdriveList', 'gdriveCreateFolder', 'gdriveTrash', 'gdriveUploadFolder', 'gdriveUploadRemaining', 'gdriveUploadFiles', 'gdriveDownloadFile', 'gdriveDownloadFolder', 'gdrivePause', 'gdriveResume', 'gdriveRemoveTransfer', 'gdrivePauseBatch', 'gdriveResumeBatch', 'gdriveCancelBatch', 'gdriveRemoveUploadBatch', 'gdriveCheckUploadSources', 'gdriveSetBatchPriority', 'gdriveVerifyFolder', 'gdriveUploadMissing', 'gdrivePauseAll', 'gdriveResumeAll', 'gdriveCancelAll', 'gdriveClearCompleted', 'gdriveLiveAdd', 'gdriveLiveRemove', 'gdriveLiveSyncNow', 'gdriveLiveConfirmDelete', 'gdriveLiveRelink', 'gdriveLiveSetProtection', 'gdriveSwitchAccount', 'gdriveRemoveAccount', 'gdriveMountStart', 'gdriveMountStop',
     ].map((m) => [m, call(m)]),
   ),

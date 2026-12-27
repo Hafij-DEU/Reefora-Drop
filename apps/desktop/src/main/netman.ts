@@ -9,6 +9,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
+import { configDir } from '@meshdrop/core/src/paths.ts';
 import { createInterface } from 'node:readline';
 
 /** Runs a command and resolves with its stdout (rejects with stderr in the message on a non-zero exit). */
@@ -23,9 +24,9 @@ export const run: Run = (cmd, args) =>
   });
 
 /** The profile `nmcli device wifi hotspot` makes when this PC hosts. */
-export const HOTSPOT_PROFILE = 'MeshDrop hotspot';
+export const HOTSPOT_PROFILE = 'Reefora Drop hotspot';
 /** The profile made to join a phone's hotspot (one at a time, replaced on each join). */
-export const JOIN_PROFILE = 'MeshDrop join';
+export const JOIN_PROFILE = 'Reefora Drop join';
 /** NetworkManager's shared mode gives the hosting PC this address. */
 export const HOTSPOT_HOST_IP = '10.42.0.1';
 
@@ -85,14 +86,14 @@ export function newHotspot(): { ssid: string; psk: string } {
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
   let psk = '';
   for (let i = 0; i < 12; i++) psk += abc[randomInt(abc.length)];
-  return { ssid: `MeshDrop-${randomBytes(2).toString('hex').toUpperCase()}`, psk };
+  return { ssid: `ReeforaDrop-${randomBytes(2).toString('hex').toUpperCase()}`, psk };
 }
 
 /** Virtual AP interface name used for concurrent STA + AP (keeps router Wi-Fi connected). */
 export const VIRTUAL_AP_IFACE = 'meshdrop-ap0';
 
 /** Persistent SSID and WPA2 password so phones remember the hotspot and reconnect automatically. */
-export function savedHotspot(storePath = join(homedir(), '.config', 'meshdrop', 'hotspot.json')): { ssid: string; psk: string } {
+export function savedHotspot(storePath = join(configDir(), 'hotspot.json')): { ssid: string; psk: string } {
   try {
     if (existsSync(storePath)) {
       const parsed = JSON.parse(readFileSync(storePath, 'utf8')) as { ssid?: unknown; psk?: unknown };
@@ -146,7 +147,7 @@ export interface Guard {
 function helperJson<T>(helper: string, args: string[], input?: string): Promise<T> {
   return new Promise((res, rej) => {
     const c = execFile(helper, ['netman', ...args], { timeout: 180_000 }, (err, stdout, stderr) => {
-      if (err) return rej(new Error(String(stderr).trim().split('\n').pop()?.replace(/^meshdrop-helper: /, '').replace(/^Error: /, '') || err.message));
+      if (err) return rej(new Error(String(stderr).trim().split('\n').pop()?.replace(/^reefora-drop-helper: /, '').replace(/^Error: /, '') || err.message));
       try {
         res(JSON.parse(String(stdout) || 'null') as T);
       } catch (e) {

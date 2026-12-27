@@ -668,7 +668,7 @@ describe('AppController internet access', () => {
     expect(calls.flat()).not.toContain('secret123');
 
     await B.c.hotspotStop();
-    expect(calls.at(-1)).toEqual(['connection', 'delete', 'id', 'MeshDrop join']);
+    expect(calls.at(-1)).toEqual(['connection', 'delete', 'id', 'Reefora Drop join']);
     network = 'Home';
     await A.c.appSend(bId, { kind: 'hotspot', ssid: 'PhoneAP', psk: 'secret123', hosts: [] });
     await until(() => B.c.state().noWifi?.offer?.ssid === 'PhoneAP');
@@ -678,7 +678,7 @@ describe('AppController internet access', () => {
     await expect(B.c.hotspotStart()).rejects.toThrow('wifi-busy:Home');
     await B.c.hotspotStart(true);
     const h = B.c.state().noWifi?.hotspot;
-    expect(h).toMatchObject({ role: 'host', ssid: expect.stringMatching(/^MeshDrop-/) });
+    expect(h).toMatchObject({ role: 'host', ssid: expect.stringMatching(/^ReeforaDrop-/) });
     expect(h?.qrSvg).toContain('<svg');
     expect(B.c.state().noWifi?.offer).toBeUndefined();
     expect(calls.some((a) => a[2] === 'hotspot' && a.includes(h!.ssid))).toBe(true);

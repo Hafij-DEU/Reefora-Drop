@@ -48,7 +48,8 @@ Accepted people use the Google project that is built into the app. To give them 
 
 GitHub allows 60 checks an hour per network without a sign-in. `GET /v1/github/repos/<owner>/<repo>/releases`
 (also `/releases/latest`) asks GitHub with the owner's token instead and keeps each answer for ten minutes,
-so many people cost few requests. Hub falls back to GitHub itself when this gives no answer.
+so many people cost few requests. The apps fall back to GitHub itself when this gives no answer. Pages of
+any origin may read these answers (`Access-Control-Allow-Origin: *`): Reefora Scan asks from its page.
 
 - The token is the secret `GITHUB_TOKEN`. It is never in an answer or in an app.
 - Only releases of public repositories of the accounts in `REPO_OWNERS` are given, nothing else.

@@ -135,7 +135,7 @@ describe('mediaPipe', () => {
     expect(loopbackDevice(d)).toBeNull();
     dev('video0', 'Integrated Camera: Integrated C');
     expect(loopbackDevice(d)).toBeNull();
-    dev('video7', 'MeshDrop camera');
+    dev('video7', 'Reefora Drop camera');
     expect(loopbackDevice(d)).toBe('/dev/video7');
     expect(loopbackDevice(join(d, 'missing'))).toBeNull();
   });

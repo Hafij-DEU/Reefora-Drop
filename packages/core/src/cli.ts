@@ -30,7 +30,7 @@ import { configDir } from './paths.ts';
 import { installStopSignals } from './signals.ts';
 import { writeFileAtomic } from './trust.ts';
 
-const USAGE = `usage: meshdrop <command> [options]
+const USAGE = `usage: reefora-drop <command> [options]
 
 commands:
   id                                    print this device's id
@@ -62,10 +62,10 @@ commands:
                                         to this device (you accept each send) and downloads --share files
 
 options:
-  --home DIR            config dir (default: $MESHDROP_HOME, $XDG_CONFIG_HOME/meshdrop, ~/.config/meshdrop)
+  --home DIR            config dir (default: $MESHDROP_HOME, $XDG_CONFIG_HOME/reefora-drop, ~/.config/reefora-drop)
   --port N              mesh port (default ${DEFAULT_MESH_PORT})
-  --inbox DIR           where received files go (default ~/Downloads/MeshDrop)
-  --backup-dir DIR      where photo backups from phones go (default ~/Pictures/MeshDrop Backup)
+  --inbox DIR           where received files go (default ~/Downloads/Reefora Drop)
+  --backup-dir DIR      where photo backups from phones go (default ~/Pictures/Reefora Drop Backup)
   --alias NAME          name shown to peers (default: host name)
   --device-type T       desktop | mobile | headless (default desktop)
   --no-discovery        listen: no multicast announce/discovery
@@ -377,7 +377,7 @@ async function cmdPeers(base: EngineOptions, args: string[]): Promise<number> {
   try {
     const trusted = e.trust.list();
     const peers = e.peers();
-    if (trusted.length === 0) out('no trusted devices (pair one with `meshdrop pair <host[:port]> <alias>`)');
+    if (trusted.length === 0) out('no trusted devices (pair one with `reefora-drop pair <host[:port]> <alias>`)');
     for (const p of peers) {
       out(`${p.trusted ? 'trusted  ' : 'untrusted'} ${printable(p.alias).padEnd(20)} ${short(p.deviceId)} ${printable(p.host)}:${p.port} ${printable(p.deviceType)}${p.manual ? ' manual' : ''}`);
     }
@@ -400,8 +400,8 @@ async function cmdPair(base: EngineOptions, args: string[]): Promise<number> {
     out(`this device id:  ${e.identity.deviceId}`);
     // First contact is unauthenticated (trust on first use): only an out-of-band comparison of the
     // ids detects an active man-in-the-middle during pairing.
-    out(`Verify: run \`meshdrop id\` on the other device and check it shows ${d.deviceId}`);
-    out(`The other device must pair back (meshdrop pair <this-host>:${base.port ?? DEFAULT_MESH_PORT} <alias>) and should see ${e.identity.deviceId}`);
+    out(`Verify: run \`reefora-drop id\` on the other device and check it shows ${d.deviceId}`);
+    out(`The other device must pair back (reefora-drop pair <this-host>:${base.port ?? DEFAULT_MESH_PORT} <alias>) and should see ${e.identity.deviceId}`);
     return 0;
   } finally {
     await e.stop();
@@ -466,7 +466,7 @@ async function cmdSend(base: EngineOptions, args: string[], text: string | undef
     out(`preparing ${items.length} item(s)...`);
     const results = await e.send(ids, items);
     if (results.length === 0) {
-      err('meshdrop: no trusted device is present (pair one with `meshdrop pair`, or check that it is running)');
+      err('reefora-drop: no trusted device is present (pair one with `reefora-drop pair`, or check that it is running)');
       return 1;
     }
     printResults(e, results, stats);
@@ -526,7 +526,7 @@ async function cmdOutbox(base: EngineOptions, args: string[]): Promise<number> {
 
 // ---- mesh (M2) ----------------------------------------------------------------------------------
 
-/** The `meshdrop listen` running on this home ({pid, port} in listen.pid, live process), or null. */
+/** The `reefora-drop listen` running on this home ({pid, port} in listen.pid, live process), or null. */
 function listener(home: string): { pid: number; port: number } | null {
   try {
     const j = JSON.parse(readFileSync(join(home, 'listen.pid'), 'utf8')) as { pid?: unknown; port?: unknown };
@@ -568,11 +568,11 @@ async function cmdHub(base: EngineOptions, args: string[], urls: string[], passF
   switch (sub) {
     case 'init': {
       noArgs('hub init', rest);
-      if (listenerRunning(home)) throw new UsageError('hub init: stop `meshdrop listen` on this device first');
+      if (listenerRunning(home)) throw new UsageError('hub init: stop `reefora-drop listen` on this device first');
       const e = await createEngine(base);
       const s = await e.hubInit(urls);
       out(`mesh created: ${s.list.mesh}`);
-      out(`this device is the hub (${short(e.identity.deviceId)}); run \`meshdrop listen\`, then \`meshdrop invite\` to add devices`);
+      out(`this device is the hub (${short(e.identity.deviceId)}); run \`reefora-drop listen\`, then \`reefora-drop invite\` to add devices`);
       return 0;
     }
     case 'status': {
@@ -588,7 +588,7 @@ async function cmdHub(base: EngineOptions, args: string[], urls: string[], passF
       return 0;
     }
     case 'relays': {
-      // meshdrop hub relays <id-prefix>=<wss-url>...   (none: no relay hubs)
+      // reefora-drop hub relays <id-prefix>=<wss-url>...   (none: no relay hubs)
       const relays = rest.map((a) => {
         const i = a.indexOf('=');
         if (i < 1) throw new UsageError('hub relays: expected <deviceId-prefix>=<wss://url>');
@@ -653,10 +653,10 @@ async function cmdHub(base: EngineOptions, args: string[], urls: string[], passF
     }
     case 'recovery-import': {
       if (rest.length !== 1) throw new UsageError('hub recovery-import: expected <file>');
-      if (listenerRunning(home)) throw new UsageError('hub recovery-import: stop `meshdrop listen` on this device first');
+      if (listenerRunning(home)) throw new UsageError('hub recovery-import: stop `reefora-drop listen` on this device first');
       const e = await createEngine(base);
       const s = await e.importRecovery(readFileSync(rest[0]!, 'utf8'), await readPassphrase(passFile, false));
-      out(`restored mesh ${s.list.mesh}; this device is the hub now (list v${s.list.version}). Run \`meshdrop listen\`.`);
+      out(`restored mesh ${s.list.mesh}; this device is the hub now (list v${s.list.version}). Run \`reefora-drop listen\`.`);
       return 0;
     }
     default:
@@ -671,7 +671,7 @@ async function cmdInvite(base: EngineOptions): Promise<number> {
   const { uri } = e.createInvite();
   out(uri);
   out(await QRCode.toString(uri, { type: 'terminal', small: true }));
-  out(l ? 'valid for 5 minutes, once' : 'note: start `meshdrop listen` on this device so the invite can be redeemed');
+  out(l ? 'valid for 5 minutes, once' : 'note: start `reefora-drop listen` on this device so the invite can be redeemed');
   return 0;
 }
 
@@ -679,7 +679,7 @@ async function cmdJoin(base: EngineOptions, uri: string): Promise<number> {
   const e = await createEngine(base);
   const status = await e.join(uri);
   if (status === 'member') out(`joined: this device is in the mesh (list v${e.hubStatus().version})`);
-  else out('joined provisionally: the inviting device will have the hub sign this device in; keep `meshdrop listen` running');
+  else out('joined provisionally: the inviting device will have the hub sign this device in; keep `reefora-drop listen` running');
   return 0;
 }
 
@@ -687,7 +687,7 @@ async function cmdMembers(base: EngineOptions): Promise<number> {
   const e = await createEngine(base);
   const ms = e.members();
   if (ms.length === 0) {
-    out('not in a mesh (run `meshdrop hub init`, or `meshdrop join <invite>`)');
+    out('not in a mesh (run `reefora-drop hub init`, or `reefora-drop join <invite>`)');
     return 0;
   }
   for (const m of ms) {
@@ -703,7 +703,7 @@ async function cmdReach(base: EngineOptions, args: string[], values: { 'token-fi
   const home = base.home!;
   const m = new ReachManager({ home, ingressPort: () => DEFAULT_INGRESS_PORT, attachPublic: () => {}, publish: async () => {} });
   const [sub, ...rest] = args;
-  const applied = () => out(listenerRunning(home) ? 'saved; restart `meshdrop listen` (or the Reefora Drop app) to apply it' : 'saved; `meshdrop listen` applies it');
+  const applied = () => out(listenerRunning(home) ? 'saved; restart `reefora-drop listen` (or the Reefora Drop app) to apply it' : 'saved; `reefora-drop listen` applies it');
   switch (sub ?? 'status') {
     case 'status': {
       const c = m.config;
@@ -832,7 +832,7 @@ async function cmdGuest(base: EngineOptions, share: string[], acceptAll: boolean
 
 // A stray rejected background promise (a socket, a timer tick) is logged, not fatal: `serve` keeps running.
 process.on('unhandledRejection', (e: unknown) => {
-  err(`meshdrop: unhandled: ${printable((e as Error)?.message ?? String(e))}`);
+  err(`reefora-drop: unhandled: ${printable((e as Error)?.message ?? String(e))}`);
 });
 
 main(process.argv.slice(2)).then(
@@ -841,14 +841,14 @@ main(process.argv.slice(2)).then(
   },
   (e: unknown) => {
     if (e instanceof UsageError || (e as { code?: string })?.code?.startsWith('ERR_PARSE_ARGS')) {
-      err(`meshdrop: ${printable((e as Error).message)}`);
+      err(`reefora-drop: ${printable((e as Error).message)}`);
       err(USAGE);
       process.exitCode = 2;
     } else if (e instanceof UnknownDeviceError || e instanceof UnknownOutboxEntryError) {
-      err(`meshdrop: ${printable(e.message)}`);
+      err(`reefora-drop: ${printable(e.message)}`);
       process.exitCode = 2;
     } else {
-      err(`meshdrop: ${printable((e as Error)?.message ?? String(e))}`);
+      err(`reefora-drop: ${printable((e as Error)?.message ?? String(e))}`);
       process.exitCode = 1;
     }
   },

@@ -49,7 +49,7 @@ export function Handoff({ state, run }: { state: AppState; run: Run }) {
               {t('Open')} <code>brave://extensions</code> ({t('Chrome:')} <code>chrome://extensions</code>, {t('Opera:')} <code>opera://extensions</code>) {t('and turn on')} <b>{t('Developer mode')}</b>.
             </li>
             <li>
-              {t('Press')} <b>{t('Load unpacked')}</b> {t('and pick the')} <b>MeshDrop Browser Extension</b> {t('folder in Documents.')}
+              {t('Press')} <b>{t('Load unpacked')}</b> {t('and pick the')} <b>Browser Extension</b> {t('folder in Documents.')}
             </li>
           </ol>
         </>

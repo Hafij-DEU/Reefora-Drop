@@ -261,7 +261,8 @@ export function loopbackDevice(dir = '/sys/class/video4linux'): string | null {
   }
   for (const n of names) {
     try {
-      if (readFileSync(join(dir, n, 'name'), 'utf8').trim() === 'MeshDrop camera') return `/dev/${n}`;
+      // after the update from MeshDrop, the camera keeps its old name until the computer restarts
+      if (/^(Reefora Drop|MeshDrop) camera$/.test(readFileSync(join(dir, n, 'name'), 'utf8').trim())) return `/dev/${n}`;
     } catch {
       // not a device folder
     }
@@ -341,7 +342,7 @@ export function mediaPlatform(helper?: string): Required<Pick<Platform, 'capture
     // s16le 48 kHz mono -> a virtual microphone (a null-sink loopback whose source side apps record from)
     micSink: (name) => {
       const loop = spawn('pw-loopback', [
-        '--capture-props', 'media.class=Audio/Sink node.name=meshdrop-mic-in node.description="MeshDrop mic input" audio.position=[MONO]',
+        '--capture-props', 'media.class=Audio/Sink node.name=meshdrop-mic-in node.description="Reefora Drop mic input" audio.position=[MONO]',
         '--playback-props', `media.class=Audio/Source node.name=meshdrop-mic node.description="${label(name)} microphone (Reefora Drop)" audio.position=[MONO]`,
       ], { stdio: 'ignore' });
       const cat = mediaPipe('pw-cat', ['--playback', '--raw', '--latency', '20ms', '--target', 'meshdrop-mic-in', '--format', 's16', '--rate', '48000', '--channels', '1', '-'], 'in', { stallMs: STALL_MS });

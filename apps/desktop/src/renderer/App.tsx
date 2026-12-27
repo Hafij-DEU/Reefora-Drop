@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BgArt } from './components/BgArt.tsx';
 import type { AppState, EngineStatusView, GDriveStateView } from '../shared/api.ts';
 import { NewStamp, PageChanges, PageStamp, ReleaseNotesAfterUpdate } from './components/ReleaseNotes.tsx';
+import { UpdateOffer } from './components/UpdateOffer.tsx';
 import { Toasts, type ToastItem } from './components/Toast.tsx';
 import { errorText, fmtBytes } from './format.ts';
 import { mark, t } from './i18n.ts';
@@ -1088,6 +1089,7 @@ export function App() {
       {state?.guest?.offers[0] && <GuestOffer key={state.guest.offers[0].id} offer={state.guest.offers[0]} run={run} />}
       <LiveSyncDeleteGuard run={run} />
       <ReleaseNotesAfterUpdate ready={Boolean(state) && !setup} />
+      <UpdateOffer ready={Boolean(state) && !setup} />
       <Toasts items={toasts} onClose={(id) => setToasts((l) => l.filter((x) => x.id !== id))} />
     </div>
   );

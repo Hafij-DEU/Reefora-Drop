@@ -1,4 +1,4 @@
-# Builds dist-win\MeshDrop-Setup-<version>.exe, the Windows 11 installer (x64). Run on Windows:
+# Builds dist-win\ReeforaDrop-Setup-<version>.exe, the Windows 11 installer (x64). Run on Windows:
 #   pnpm --filter @meshdrop/desktop dist:win
 # electron-builder works in a scratch directory, like build-deb.sh.
 # The Rust engine: built here when this PC has Rust (rustup.rs, with the Visual Studio C++ build tools), else
@@ -12,7 +12,7 @@ if (Get-Command cargo -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE -ne 0) { throw 'building the Rust engine failed' }
   New-Item -ItemType Directory -Force $core | Out-Null
   Copy-Item (Join-Path $target 'release\meshdrop_core.dll') (Join-Path $core 'meshdrop_core.node') -Force
-  Copy-Item (Join-Path $target 'release\meshdrop.exe') $core -Force
+  Copy-Item (Join-Path $target 'release\meshdrop.exe') (Join-Path $core 'reefora-drop.exe') -Force
 } elseif (-not (Test-Path (Join-Path $core 'meshdrop_core.node'))) {
   Write-Warning 'No Rust engine in build\core-win and no cargo here: this installer runs the TypeScript engine.'
 }

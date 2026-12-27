@@ -76,7 +76,7 @@ describe('M14 netman', () => {
 
   it('makes hotspot credentials, checks them, and writes a Wi-Fi QR', () => {
     const h = newHotspot();
-    expect(h.ssid).toMatch(/^MeshDrop-[0-9A-F]{4}$/);
+    expect(h.ssid).toMatch(/^ReeforaDrop-[0-9A-F]{4}$/);
     expect(h.psk).toMatch(/^[a-z2-9]{12}$/);
     expect(validHotspot(h.ssid, h.psk)).toBe(true);
     expect(validHotspot('x', 'short')).toBe(false);

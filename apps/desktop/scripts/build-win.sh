@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist-win/MeshDrop-Setup-<version>.exe, the Windows 11 installer (x64), on Linux. On Windows:
+# Builds dist-win/ReeforaDrop-Setup-<version>.exe, the Windows 11 installer (x64), on Linux. On Windows:
 # scripts/build-win.ps1. electron-builder fetches the Windows Electron and NSIS, checked against checksums it
 # carries. Needs what build-core-win.sh needs, and Wine: NSIS writes the uninstaller by
 # running the installer once. The Wine electron-builder can fetch itself does not start on Linux.
@@ -14,7 +14,7 @@ trap 'rm -rf "$out"' EXIT
 pnpm exec electron-builder --win nsis --x64 --config electron-builder.yml --publish never \
   -c.directories.output="$out"
 # never an installer without the engine
-for f in meshdrop_core.node meshdrop.exe; do
+for f in meshdrop_core.node reefora-drop.exe; do
   cmp "build/core-win/$f" "$out/win-unpacked/resources/core/$f"
 done
 mkdir -p dist-win

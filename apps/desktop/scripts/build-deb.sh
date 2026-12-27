@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist-deb/meshdrop_<version>_amd64.deb. electron-builder works in a scratch directory
+# Builds dist-deb/reefora-drop_<version>_amd64.deb. electron-builder works in a scratch directory
 # (dpkg-deb rejects files with NTFS-style permissions if the checkout lives on such a drive).
 set -euo pipefail
 cd "$(dirname "$0")/.."

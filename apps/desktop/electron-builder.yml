@@ -2,8 +2,8 @@
 # and the Windows 11 installer (.exe). Build with scripts/build-deb.sh, scripts/build-linux.sh or
 # scripts/build-win.ps1 (they run the Vite builds first and keep electron-builder's output out of
 # the repository).
-appId: io.github.hafijbge.meshdrop
-productName: MeshDrop
+appId: io.github.hafijbge.reefora-drop
+productName: ReeforaDrop
 copyright: Copyright © 2026 Md. Hafijur Rahman
 # The UI is English only: ship only Chromium's en-US locale (the other 54 add ~46 MB installed).
 electronLanguages:
@@ -29,17 +29,19 @@ extraResources:
     to: THIRD_PARTY_NOTICES.md
 linux:
   target: deb
-  # the .tar.gz (unpack and run meshdrop-desktop)
-  artifactName: meshdrop-${version}-linux-x64.${ext}
+  # the .tar.gz (unpack and run reefora-drop-desktop)
+  artifactName: reefora-drop-${version}-linux-x64.${ext}
   extraResources:
     # the Rust engine (Node-API addon, scripts/build-core.sh); loaded from resources/core/
     - from: build/core/meshdrop_core.node
       to: core/meshdrop_core.node
-    # the meshdrop command line in Rust (same crate); build/meshdrop runs it
-    - from: build/core/meshdrop
-      to: core/meshdrop
-    - from: build/meshdrop
-      to: meshdrop
+    # the reefora-drop command line in Rust (same crate); build/reefora-drop runs it
+    - from: build/core/reefora-drop
+      to: core/reefora-drop
+    - from: build/reefora-drop
+      to: reefora-drop
+    - from: build/old-names.sh
+      to: old-names.sh
     - from: build/meshdrop-input.py
       to: meshdrop-input.py
     - from: build/meshdrop-bt.py
@@ -56,32 +58,32 @@ linux:
       to: meshdrop-adb-discovery.py
     - from: build/phone-login
       to: phone-login
-    - from: build/meshdrop-helper
-      to: meshdrop-helper
+    - from: build/reefora-drop-helper
+      to: reefora-drop-helper
     - from: build/meshdrop-phone-media.py
       to: meshdrop-phone-media.py
   category: Network;FileTransfer
-  executableName: meshdrop-desktop
+  executableName: reefora-drop-desktop
   icon: build/icons
   maintainer: Hafij-BGE <mdhafijur.rahman@ogr.deu.edu.tr>
   synopsis: Send files between your devices, on the LAN or through your own hub
   description: >-
     Reefora Drop (formerly MeshDrop) sends files, folders, text and clipboard between your PC and phones, end-to-end
-    encrypted, over the local network or through a hub on your own PC. Includes the meshdrop
+    encrypted, over the local network or through a hub on your own PC. Includes the reefora-drop
     command line.
   syncDesktopName: true
   desktop:
     entry:
       Name: Reefora Drop
       Comment: Send files between your devices
-      StartupWMClass: meshdrop
+      StartupWMClass: reefora-drop
       Keywords: MeshDrop;share;send;transfer;files;clipboard;
 win:
   target:
     - target: nsis
       arch: [x64]
   icon: build/icon.png
-  executableName: MeshDrop
+  executableName: ReeforaDrop
   extraResources:
     # the Rust engine and command line for Windows (scripts/build-core-win.sh, or build-win.ps1 on Windows);
     # without them the installed app runs the TypeScript engine
@@ -89,18 +91,22 @@ win:
       to: core
       filter:
         - meshdrop_core.node
-        - meshdrop.exe
+        - reefora-drop.exe
     - from: build/meshdrop-input.ps1
       to: meshdrop-input.ps1
     - from: build/meshdrop-path.ps1
       to: meshdrop-path.ps1
-  # the meshdrop command line, put on PATH by the installer (build/installer.nsh)
+  # the reefora-drop command line, put on PATH by the installer (build/installer.nsh); meshdrop is its old name
   extraFiles:
-    - from: build/meshdrop.cmd
+    - from: build/reefora-drop.cmd
+      to: bin/reefora-drop.cmd
+    - from: build/reefora-drop.cmd
       to: bin/meshdrop.cmd
 # Like the .deb: installed for every user of the PC (asks for administrator once), with Start menu and
-# desktop shortcuts, a firewall rule, the meshdrop command and Explorer's Send to → MeshDrop.
+# desktop shortcuts, a firewall rule, the reefora-drop command and Explorer's Send to → Reefora Drop.
 nsis:
+  # the id MeshDrop was installed under (made from its appId): this installer replaces MeshDrop, not a second app
+  guid: 800e98a0-710c-56f6-8b1c-1593ccedaf10
   oneClick: false
   perMachine: true
   allowElevation: true
@@ -112,13 +118,21 @@ nsis:
   runAfterFinish: true
   deleteAppDataOnUninstall: false
   include: build/installer.nsh
-  artifactName: MeshDrop-Setup-${version}.exe
+  artifactName: ReeforaDrop-Setup-${version}.exe
 deb:
-  packageName: meshdrop
-  artifactName: meshdrop_${version}_amd64.deb
+  packageName: reefora-drop
+  artifactName: reefora-drop_${version}_amd64.deb
+  # takes MeshDrop's place: apt and dpkg remove it in the same step. 1.0: what add-ons made for MeshDrop ask for
+  fpm:
+    - --provides
+    - meshdrop = 1.0
+    - --conflicts
+    - meshdrop
+    - --replaces
+    - meshdrop
   afterInstall: build/after-install.tpl
   afterRemove: build/after-remove.tpl
-  # optional helpers, installed with MeshDrop by default: adb (Set up a phone), scrcpy (phone mirroring &
+  # optional helpers, installed with Reefora Drop by default: adb (Set up a phone), scrcpy (phone mirroring &
   # Android Desk), python3-gi (remote control through the desktop portal, Bluetooth links through BlueZ), PipeWire and GStreamer tools (sound, camera, microphone), lp
   recommends:
     - libappindicator3-1
@@ -132,14 +146,20 @@ deb:
     - gstreamer1.0-plugins-good
     - gstreamer1.0-plugins-bad
     - cups-client
-# Fedora / openSUSE: the same /opt/MeshDrop layout and install scripts as the .deb.
+# Fedora / openSUSE: the same /opt/ReeforaDrop layout and install scripts as the .deb.
 rpm:
-  packageName: meshdrop
-  artifactName: meshdrop-${version}-1.x86_64.rpm
+  packageName: reefora-drop
+  artifactName: reefora-drop-${version}-1.x86_64.rpm
   afterInstall: build/after-install.tpl
   afterRemove: build/after-remove.tpl
   # the .deb's optional helpers under their Fedora names
   fpm:
+    - --rpm-tag
+    - 'Provides: meshdrop = 1.0'
+    - --rpm-tag
+    - 'Obsoletes: meshdrop < 1.0'
+    - --rpm-posttrans
+    - build/old-names.sh
     - --rpm-tag
     - 'Recommends: android-tools'
     - --rpm-tag
@@ -162,15 +182,21 @@ rpm:
     - 'Recommends: libappindicator-gtk3'
 # Arch / Manjaro / EndeavourOS
 pacman:
-  packageName: meshdrop
-  artifactName: meshdrop-${version}-1-x86_64.pkg.tar.zst
+  packageName: reefora-drop
+  artifactName: reefora-drop-${version}-1-x86_64.pkg.tar.zst
   afterInstall: build/after-install.tpl
   afterRemove: build/after-remove.tpl
   # what the bundled Electron needs (electron-builder's default list pulls in ffmpeg and more)
   depends: [gtk3, nss, alsa-lib, libxss, libxtst, at-spi2-core, libnotify, xdg-utils]
   fpm:
     - --pacman-compression=zstd
+    - --provides
+    - meshdrop=1.0
+    - --conflicts
+    - meshdrop
+    - --replaces
+    - meshdrop
   # optdepends: scripts/build-linux.sh adds them (fpm 1.17 takes --pacman-optional-depends but never writes it)
-# Any other distribution: no install needed (no meshdrop command on PATH and no phone camera device).
+# Any other distribution: no install needed (no reefora-drop command on PATH and no phone camera device).
 appImage:
-  artifactName: MeshDrop-${version}-x86_64.AppImage
+  artifactName: ReeforaDrop-${version}-x86_64.AppImage

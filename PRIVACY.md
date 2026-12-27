@@ -14,6 +14,10 @@ counter only counts how many devices use the app.
   your device. The codes of a month are deleted once it is over; only the totals stay. The counter runs on
   Cloudflare, which sees your network address while it answers; the counter does not store it. To turn
   this off: Settings › General › **Count this device**. A new device waits a day before it sends anything.
+- **Looking for new versions.** Once a day the app asks the developer's server on Cloudflare, or GitHub when
+  that does not answer, for the newest release. It sends nothing about you or your device; like any website,
+  they see your network address. To turn this off: Settings › General › **Check for new versions**. A download
+  from GitHub starts only when you press the button.
 - **Asking for Full Drive access.** Only if you ask for it: the app sends the developer the address of your
   Google account and the message you type, so that they can accept or decline. Both are stored on Cloudflare
   with the date and the answer. A declined request is deleted after 90 days; an accepted one stays until the
@@ -32,4 +36,4 @@ counter only counts how many devices use the app.
 - **Your data stays on your devices:** the inbox, settings and keys live in the app's own folder on
   each device (the config folder on the PC) and are removed when you uninstall and delete that folder.
 
-Questions: open an issue at https://github.com/Hafij-DEU/MeshDrop/issues
+Questions: open an issue at https://github.com/Hafij-DEU/Reefora-Drop/issues

@@ -68,10 +68,10 @@ fn main() {
         Some("adpcm-encode") => adpcm::run_encode(),
         Some("phone-setup") => phone_setup::run(&args[1..]),
         Some("wifi-adb") => wifi_adb::run(),
-        _ => Err(anyhow::anyhow!("usage: meshdrop-helper camera-sink|phone-media|adb-discovery|adb-mdns|remote-input|bluetooth|kvm-capture|android-desk|sound-sink|phone-sessions|gdrive-scan|gdrive-watch|fsdav|netman|adpcm-send|adpcm-encode|phone|phone-setup|wifi-adb")),
+        _ => Err(anyhow::anyhow!("usage: reefora-drop-helper camera-sink|phone-media|adb-discovery|adb-mdns|remote-input|bluetooth|kvm-capture|android-desk|sound-sink|phone-sessions|gdrive-scan|gdrive-watch|fsdav|netman|adpcm-send|adpcm-encode|phone|phone-setup|wifi-adb")),
     };
     if let Err(error) = result {
-        eprintln!("meshdrop-helper: {error:#}");
+        eprintln!("reefora-drop-helper: {error:#}");
         std::process::exit(1);
     }
 }

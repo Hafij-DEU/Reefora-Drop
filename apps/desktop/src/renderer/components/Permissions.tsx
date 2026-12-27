@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { AppState } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
 import { LANGS, langChoice, mark, setLangChoice, t, type Lang, type LangChoice } from '../i18n.ts';
+import { GetAndroidApp } from './GetAndroidApp.tsx';
 import { Chip, Row, Switch, useSettings } from './Kit.tsx';
 
 const WINDOWS = /Windows NT/.test(navigator.userAgent);
@@ -163,15 +164,34 @@ export function PermissionRows({ state, run, inSettings }: { state: AppState; ru
   );
 }
 
-/** The first-start screen: language, device name and every permission, before the app. */
+/** The first-start screen: language, device name and every permission; then, on a PC, the app for the phone. */
 export function Setup({ state, run, onDone }: { state: AppState; run: Run; onDone: () => void }) {
   const [value, set] = useSettings(state, run);
   const [name, setName] = useState(value.alias);
+  const [phone, setPhone] = useState(false);
   const finish = () => {
     if (name.trim() && name !== value.alias) set({ alias: name.trim() });
     setupDone();
     onDone();
   };
+  if (phone) {
+    return (
+      <div className="setup">
+        <div className="setup-box">
+          <span className="logo setup-logo" aria-hidden="true" />
+          <h1>{t('Get Reefora Drop on your phone')}</h1>
+          <p className="muted">{t('Your phone needs the app too. Then pair it with this PC.')}</p>
+          <GetAndroidApp state={state} run={run} />
+          <div className="setup-foot">
+            <span className="muted">{t('You find this again under Devices.')}</span>
+            <button onClick={() => setPhone(false)}>{t('Back')}</button>
+            <button className="primary" onClick={finish}>{t('Done')}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const next = window.meshdrop.androidApp ? () => setPhone(true) : undefined;
   return (
     <div className="setup">
       <div className="setup-box">
@@ -193,8 +213,8 @@ export function Setup({ state, run, onDone }: { state: AppState; run: Run; onDon
         <div className="setup-foot">
           <span className="muted">{t('You can change these later in Settings → General.')}</span>
           <button onClick={finish}>{t('Skip for now')}</button>
-          <button className="primary" onClick={finish}>
-            {t('Done')}
+          <button className="primary" onClick={next ?? finish}>
+            {next ? t('Next') : t('Done')}
           </button>
         </div>
       </div>

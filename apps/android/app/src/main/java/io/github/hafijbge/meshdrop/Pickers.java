@@ -16,6 +16,8 @@ final class Pickers {
     static final int SCAN_QR = 43;
     static final int SCAN_DOC = 44;
     static final int CHOOSE = 45;
+    static final int INSTALL = 46;
+    private volatile CompletableFuture<Boolean> installing;
     private volatile CompletableFuture<Boolean> photo;
     private final Activity activity;
     private final AndroidPlatform platform;
@@ -154,7 +156,36 @@ final class Pickers {
     }
 
     /** From MainActivity.onActivityResult. */
+    /** Opens Android's own install screen for a downloaded update; returns when it was closed without installing. */
+    void installApk(java.io.File apk) throws Exception {
+        CompletableFuture<Boolean> f = new CompletableFuture<>();
+        CompletableFuture<Boolean> prev = installing;
+        if (prev != null) prev.complete(false);
+        installing = f;
+        Uri uri = androidx.core.content.FileProvider.getUriForFile(activity, activity.getPackageName() + ".update", apk);
+        activity.runOnUiThread(() -> {
+            try {
+                activity.startActivityForResult(new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), INSTALL);
+            } catch (RuntimeException e) {
+                f.completeExceptionally(new java.io.IOException("Android could not open its install screen."));
+            }
+        });
+        try {
+            f.get(30, TimeUnit.MINUTES);
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+        }
+    }
+
     boolean onResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == INSTALL) {
+            CompletableFuture<Boolean> f = installing;
+            installing = null;
+            if (f != null) f.complete(resultCode == Activity.RESULT_OK);
+            return true;
+        }
         if (requestCode == CHOOSE) {
             CompletableFuture<List<Object>> f = waiting;
             waiting = null;

@@ -724,7 +724,7 @@ impl Engine {
         let mesh: MeshCell = Arc::new(RwLock::new(MembershipStore::load(&home)?.map(Arc::new)));
         let root_key = if crate::rootkey::has_root_key(&home) { Some(crate::rootkey::load_or_create_root_key(&home)?) } else { None };
         let trust = Arc::new(LiveTrust::open(&home.join("trust.json"))?);
-        let inbox_dir = opts.inbox.clone().unwrap_or_else(|| home_dir().join("Downloads").join("MeshDrop"));
+        let inbox_dir = opts.inbox.clone().unwrap_or_else(|| crate::identity::renamed_dir(&home_dir().join("Downloads"), "Reefora Drop", "MeshDrop"));
         let alias = truncate_alias(&opts.alias.clone().unwrap_or_else(host_name));
         Ok(Arc::new_cyclic(|me| Engine {
             trust_source: Arc::new(EngineTrust { mesh: mesh.clone(), manual: trust.clone() }),
@@ -872,7 +872,7 @@ impl Engine {
     }
 
     pub fn backup_dir(&self) -> PathBuf {
-        self.opts.backup_dir.clone().unwrap_or_else(|| home_dir().join("Pictures").join("MeshDrop Backup"))
+        self.opts.backup_dir.clone().unwrap_or_else(|| crate::identity::renamed_dir(&home_dir().join("Pictures"), "Reefora Drop Backup", "MeshDrop Backup"))
     }
 
     pub fn receiving(&self) -> bool {
@@ -2792,7 +2792,7 @@ impl Engine {
 
     /// A QR invite: single use for 5 min, or with `group` one QR for up to 20 devices for 15 min.
     pub fn create_invite(&self, group: bool) -> Result<Value> {
-        let Some(mesh) = self.mesh() else { bail!("invite: this device is not in a mesh (run `meshdrop hub init` or join one)") };
+        let Some(mesh) = self.mesh() else { bail!("invite: this device is not in a mesh (run `reefora-drop hub init` or join one)") };
         let (_, urls) = mesh.hub();
         let uses = if group { INVITE_GROUP_USES } else { 1 };
         let invite = self.invites.lock().unwrap().create(&self.id.device_id, &crate::pairing::mesh_id(&mesh.anchor), &self.lan_addrs(self.port()), &urls, uses as f64);
@@ -3763,7 +3763,7 @@ impl Engine {
             0 => crate::localsend::LS_PORT,
             p => p,
         };
-        json!({ "alias": self.alias, "version": "2.0", "deviceModel": "MeshDrop", "deviceType": dt, "fingerprint": self.id.device_id, "port": port, "protocol": "https", "download": false })
+        json!({ "alias": self.alias, "version": "2.0", "deviceModel": "Reefora Drop", "deviceType": dt, "fingerprint": self.id.device_id, "port": port, "protocol": "https", "download": false })
     }
 
     pub fn ls_port(&self) -> u16 {

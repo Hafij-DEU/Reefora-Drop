@@ -28,7 +28,13 @@
       pending.set(id, { resolve, reject });
       window.MeshDropBridge.call(id, method, JSON.stringify(args));
     });
+  const progressListeners = new Set();
+  window.__mdUpdateProgress = (percent) => progressListeners.forEach((cb) => cb(percent));
   const api = {
+    onUpdateProgress(cb) {
+      progressListeners.add(cb);
+      return () => progressListeners.delete(cb);
+    },
     systemTheme() {
       return window.MeshDropBridge.systemTheme?.() || undefined;
     },
@@ -52,7 +58,7 @@
     'gdriveAndroidTransfers', 'gdriveAndroidList', 'gdriveAndroidCreateFolder', 'gdriveAndroidUpload', 'gdriveAndroidDownload', 'gdriveAndroidDownloadFolder',
     'gdriveAndroidPause', 'gdriveAndroidResume', 'gdriveAndroidCancel', 'gdriveAndroidClearDone',
     'phoneLoginStatus', 'phoneLoginPair', 'phoneLoginForget', 'phoneKeyringConfigure', 'phoneKeyringForget',
-    'secondScreenDiscover', 'secondScreenConnect', 'wifiDebugStatus', 'nativeEngineInfo',
+    'secondScreenDiscover', 'secondScreenConnect', 'wifiDebugStatus', 'nativeEngineInfo', 'updateLatest', 'updateInstall',
   ]) {
     api[m] = call(m);
   }

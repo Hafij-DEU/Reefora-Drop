@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AppState, LinkMode } from '../../shared/api.ts';
+import { GetAndroidApp } from '../components/GetAndroidApp.tsx';
 import type { Run } from '../App.tsx';
 import { DeviceCard } from '../components/DeviceCard.tsx';
 import { mark, t } from '../i18n.ts';
@@ -117,6 +118,12 @@ export function PairedDevices({ state, run }: { state: AppState; run: Run }) {
               </ul>
             )}
           </div>
+          {window.meshdrop.androidApp && (
+            <>
+              <h2>{t('Get Reefora Drop on your phone')}</h2>
+              <GetAndroidApp state={state} run={run} />
+            </>
+          )}
           {window.meshdrop.setupPhones && <PhoneSetup run={run} />}
         </>
       )}

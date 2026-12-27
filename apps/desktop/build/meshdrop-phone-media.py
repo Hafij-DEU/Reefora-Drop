@@ -10,7 +10,7 @@ import sys
 
 from gi.repository import Gio, GLib
 
-BUS_NAME = "org.mpris.MediaPlayer2.MeshDropPhone"
+BUS_NAME = "org.mpris.MediaPlayer2.ReeforaDropPhone"
 OBJECT = "/org/mpris/MediaPlayer2"
 ROOT = "org.mpris.MediaPlayer2"
 PLAYER = ROOT + ".Player"
@@ -56,7 +56,7 @@ def root_properties(session):
     return {
         "CanQuit": False, "CanRaise": False, "HasTrackList": False,
         "Identity": f"Reefora Drop · {session.model}" if session else "Reefora Drop Phone",
-        "DesktopEntry": "meshdrop", "SupportedUriSchemes": [], "SupportedMimeTypes": [],
+        "DesktopEntry": "reefora-drop", "SupportedUriSchemes": [], "SupportedMimeTypes": [],
     }
 
 

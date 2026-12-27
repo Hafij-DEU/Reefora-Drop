@@ -18,6 +18,7 @@ apps/desktop/build/second-screen/
 
 /apps/desktop/build/phone-login/
 apps/desktop/native/helper/target/
+/apps/desktop/build/reefora-drop-helper
 /apps/desktop/build/meshdrop-helper
 packages/core-rs/target/
 apps/desktop/build/core/

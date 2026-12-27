@@ -49,7 +49,7 @@ const KEY_LSHIFT: u16 = 42;
 const KEY_RSHIFT: u16 = 54;
 const INPUT_PROP_DIRECT: usize = 1;
 const EVSZ: usize = 24;
-const VIRTUAL_NAME: &[u8] = b"MeshDrop virtual pointer";
+const VIRTUAL_NAME: &[u8] = b"Reefora Drop virtual pointer";
 const ABS_MAXV: i32 = 65535;
 
 const PUSH_PX: f64 = 28.0;

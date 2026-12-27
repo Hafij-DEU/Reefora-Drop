@@ -425,7 +425,7 @@ async fn dav(a: &Value) -> Result<Value> {
                 "body": format!("<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">{body}</D:multistatus>"),
             }))
         }
-        "GET" | "HEAD" if is_folder(&cur) => answer(200, "MeshDrop Google Drive WebDAV"),
+        "GET" | "HEAD" if is_folder(&cur) => answer(200, "Reefora Drop Google Drive WebDAV"),
         "HEAD" => Ok(json!({ "status": 200, "headers": { "Content-Type": kind(&cur), "Content-Length": cur["size"].to_string(), "Accept-Ranges": "bytes" } })),
         "GET" => Ok(json!({ "file": { "id": cur["id"], "mimeType": kind(&cur) } })),
         _ => answer(405, "Method Not Allowed"),

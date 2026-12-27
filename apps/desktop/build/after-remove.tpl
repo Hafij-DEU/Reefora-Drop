@@ -37,7 +37,11 @@ if [ ! -e '/opt/${sanitizedProductName}/${executable}' ]; then
         systemctl daemon-reload >/dev/null 2>&1 || true
     fi
     rm -f /etc/systemd/user/org.gnome.Shell@gdm.service.d/60-meshdrop-phone.conf
-    rm -f '/usr/bin/meshdrop'
+    rm -f '/usr/bin/reefora-drop'
+    # the links from MeshDrop's old names (old-names.sh), unless MeshDrop itself is installed again
+    if [ -L /opt/MeshDrop ]; then rm -f /opt/MeshDrop /usr/bin/meshdrop /usr/bin/meshdrop-desktop; fi
+    rm -f '/opt/${sanitizedProductName}/meshdrop-desktop'
+    rmdir '/opt/${sanitizedProductName}' 2>/dev/null || true
     # the camera setup; a loaded module stays until the next restart (an app may be showing it)
-    rm -f /etc/modprobe.d/meshdrop-camera.conf /etc/modules-load.d/meshdrop-camera.conf
+    rm -f /etc/modprobe.d/reefora-drop-camera.conf /etc/modules-load.d/reefora-drop-camera.conf
 fi

@@ -1,10 +1,10 @@
 [Unit]
-Description=MeshDrop phone sign-in
+Description=Reefora Drop phone sign-in
 After=network.target
 ConditionPathIsDirectory=/etc/pam.d
 
 [Service]
-ExecStart=/opt/MeshDrop/resources/phone-login/meshdrop-phone-login daemon
+ExecStart=/opt/ReeforaDrop/resources/phone-login/meshdrop-phone-login daemon
 DynamicUser=yes
 StateDirectory=meshdrop-phone-login
 StateDirectoryMode=0700

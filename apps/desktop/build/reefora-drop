@@ -1,0 +1,7 @@
+#!/bin/sh
+# reefora-drop command line (installed as /usr/bin/reefora-drop): the Rust binary, or with MESHDROP_ENGINE=ts (or
+# without the binary) packages/core's cli.cjs run by the bundled Electron in Node mode.
+if [ "$MESHDROP_ENGINE" != ts ] && [ -x /opt/ReeforaDrop/resources/core/reefora-drop ]; then
+  exec /opt/ReeforaDrop/resources/core/reefora-drop "$@"
+fi
+ELECTRON_RUN_AS_NODE=1 exec /opt/ReeforaDrop/reefora-drop-desktop /opt/ReeforaDrop/resources/cli.cjs "$@"

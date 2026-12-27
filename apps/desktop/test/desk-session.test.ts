@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DeskSession } from '../src/main/desk-session.ts';
 
-const bin = resolve(import.meta.dirname, '../build/meshdrop-helper');
+const bin = resolve(import.meta.dirname, '../build/reefora-drop-helper');
 // a red 2×2 PNG
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64');
 

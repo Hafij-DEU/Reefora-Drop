@@ -715,6 +715,20 @@ export interface DesktopApi {
   setTitleBarColors?(color: string, symbolColor: string): Promise<void>;
   systemAccentColor?(): Promise<{ name: string; light: string; dark: string; c1: string; c2: string; c3: string } | null>;
   installTimestamp?(): Promise<number | null>;
+  /** GitHub's answer for the newest release (shared/update.ts reads it); installable: this app can install it. */
+  updateLatest?(): Promise<{ release: unknown; installable?: boolean }>;
+  /** Downloads, checks and installs what updateLatest found. */
+  updateInstall?(): Promise<void>;
+  /** PC only: the QR code of the Android app's download; no version: it opens the page with all downloads. */
+  androidApp?(): Promise<{ url: string; qrSvg: string; version?: string }>;
+  /** PC only: the phones connected by USB or wireless debugging; version: the Reefora Drop on it. */
+  androidPhones?(): Promise<{ serial: string; model: string; state: string; wifi: boolean; version?: string }[]>;
+  /** PC only: downloads the newest APK, checks it and installs it on that phone. */
+  androidInstall?(serial: string): Promise<void>;
+  /** The download of androidInstall, in percent; returns the unsubscribe function. */
+  onAndroidInstallProgress?(cb: (percent: number) => void): () => void;
+  /** The download of updateInstall, in percent; returns the unsubscribe function. */
+  onUpdateProgress?(cb: (percent: number) => void): () => void;
   phoneMediaState?(): Promise<PhoneMediaView | null>;
   phoneMediaViews?(): Promise<(PhoneMediaView & { serial: string })[]>;
   phoneMediaControl?(action: PhoneMediaAction, serial?: string): Promise<void>;

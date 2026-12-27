@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import QRCode from 'qrcode';
 
 const run = promisify(execFile);
-const helper = '/opt/MeshDrop/resources/phone-login/meshdrop-phone-login';
+const helper = '/opt/ReeforaDrop/resources/phone-login/meshdrop-phone-login';
 
 function available(): boolean {
   if (process.platform !== 'linux' || !['/usr/bin/pkexec', '/etc/pam.d/gdm-password', helper].every(existsSync)) return false;

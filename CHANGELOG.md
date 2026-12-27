@@ -1,3 +1,23 @@
+# Reefora Drop v0.17.0
+
+## Your phone
+
+- New: Get Reefora Drop on your phone: at the first start, and under Devices, the PC shows a QR code that downloads the Android app. Or connect the phone by USB or wireless debugging and the PC installs it.
+
+## Updates
+
+- New: A pop-up tells you when a new version is out, and what is new in it. Choose Update, Later or Skip this version. Nothing is downloaded or installed until you press the button.
+- New: One press on Update does the rest on Ubuntu, Debian, Windows and Android: it downloads the new version, shows the progress, compares the checksum and starts the installation. An update waits while files are being transferred.
+- New: Reefora Drop looks for a new version once a day. Settings › General › Updates has the switch and a Check now button.
+
+## New name on the PC
+
+- Improved: On Ubuntu and Windows the program itself is now called Reefora Drop everywhere: the package, the folders and the command reefora-drop. It installs over MeshDrop and takes over your devices, settings, sign-ins and history. The old command meshdrop still works.
+- Improved: Your received files, photo backups and synced folders stay where they are. New installations use folders called Reefora Drop.
+- Improved: The Android app keeps its identity, so it updates in place and keeps everything.
+
+**All changes, build by build:** [CHANGELOG.md](https://github.com/Hafij-DEU/Reefora-Drop/blob/v0.17.0/CHANGELOG.md) · [v0.16.0...v0.17.0](https://github.com/Hafij-DEU/Reefora-Drop/compare/v0.16.0...v0.17.0)
+
 # Reefora Drop v0.16.0
 
 ## Google Drive
@@ -605,7 +625,7 @@ Tag: `nightly-0.13.3-nightly.20261215.14` · Base: `nightly-0.13.3-nightly.20261
 
 ## Fixed (Ubuntu desktop): Direct Wi-Fi sync with Harbor concurrent hostapd hotspot
 
-- `NetMan.host()` (`netman.ts`) now detects an active `/run/harbor-hotspot` session (started from GNOME Quick Settings or Harbor Settings) and returns its live SSID/password directly without hitting Electron's `NoNewPrivs` `pkexec` restriction.
+- `NetMan.host()` (`netman.ts`) now detects an active `/run/harbor-hotspot` session (started from GNOME Quick Settings or Reefora Settings) and returns its live SSID/password directly without hitting Electron's `NoNewPrivs` `pkexec` restriction.
 - Updated `engines.ts` hotspot tier detection to match the entire `10.42.*` subnet (`10.42.0.*` and `10.42.10.*`) for full 60 fps / 8 Mbit/s / 96 kbps Opus streaming over the direct hotspot.
 
 # MeshDrop v0.13.3-nightly.20261215.13 (local nightly)

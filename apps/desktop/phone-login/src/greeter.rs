@@ -83,7 +83,7 @@ pub fn install() -> Result<()> {
         "[Service]\n",
         "RuntimeDirectory=meshdrop-greeter\n",
         "RuntimeDirectoryMode=0700\n",
-        "ExecStartPre=-/opt/MeshDrop/resources/phone-login/meshdrop-phone-login greeter-prepare %t/meshdrop-greeter\n",
+        "ExecStartPre=-/opt/ReeforaDrop/resources/phone-login/meshdrop-phone-login greeter-prepare %t/meshdrop-greeter\n",
         "Environment=G_RESOURCE_OVERLAYS=/org/gnome/shell/gdm=%t/meshdrop-greeter\n",
     );
     write_atomic(&file, content.as_bytes(), 0o644)

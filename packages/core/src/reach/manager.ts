@@ -209,7 +209,7 @@ export class ReachManager {
     try {
       this.#igd = await igdFromLocation(await ssdpDiscover({ timeoutMs: 2500, ...this.#e.detect?.ssdp }));
       const me = await localAddressFor(new URL(this.#igd.control).hostname);
-      await upnpMap(this.#igd, { externalPort: ext, internalPort: port, internalClient: me, description: 'MeshDrop hub' });
+      await upnpMap(this.#igd, { externalPort: ext, internalPort: port, internalClient: me, description: 'Reefora Drop hub' });
       return 'upnp';
     } catch {
       this.#igd = null;

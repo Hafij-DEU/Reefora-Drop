@@ -25,8 +25,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub const HOTSPOT_PROFILE: &str = "MeshDrop hotspot";
-pub const JOIN_PROFILE: &str = "MeshDrop join";
+pub const HOTSPOT_PROFILE: &str = "Reefora Drop hotspot";
+pub const JOIN_PROFILE: &str = "Reefora Drop join";
 const VIRTUAL_AP_IFACE: &str = "meshdrop-ap0";
 const DEVICE_SHOW_ARGS: &[&str] =
     &["-t", "-m", "multiline", "-f", "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.CONNECTION,GENERAL.METERED,GENERAL.DRIVER", "device", "show"];
@@ -157,12 +157,18 @@ fn new_hotspot() -> (String, String) {
         }
     }
     let id = random_bytes::<2>();
-    (format!("MeshDrop-{:02X}{:02X}", id[0], id[1]), psk)
+    (format!("ReeforaDrop-{:02X}{:02X}", id[0], id[1]), psk)
+}
+
+/// The app's settings folder; MeshDrop's, as long as the app has not moved it (core/src/paths.ts).
+fn config_dir() -> std::path::PathBuf {
+    let (dir, old) = (home().join(".config/reefora-drop"), home().join(".config/meshdrop"));
+    if !dir.exists() && old.exists() { old } else { dir }
 }
 
 /// Persistent SSID and password, so phones remember the hotspot and reconnect.
 fn saved_hotspot() -> (String, String) {
-    let store = home().join(".config/meshdrop/hotspot.json");
+    let store = config_dir().join("hotspot.json");
     if let Ok(v) = fs::read_to_string(&store).map_err(|_| ()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|_| ())) {
         if let (Some(s), Some(p)) = (v.get("ssid").and_then(Value::as_str), v.get("psk").and_then(Value::as_str)) {
             if valid_hotspot(s, p) {
@@ -386,7 +392,7 @@ mod tests {
 
     #[test]
     fn parses_devices() {
-        let t = "GENERAL.DEVICE:wlan0\nGENERAL.TYPE:wifi\nGENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:MeshDrop join\nGENERAL.METERED:no\nGENERAL.DRIVER:iwlwifi\nGENERAL.DEVICE:lo\nGENERAL.TYPE:loopback\nGENERAL.STATE:10 (unmanaged)\nGENERAL.CONNECTION:--\n";
+        let t = "GENERAL.DEVICE:wlan0\nGENERAL.TYPE:wifi\nGENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:Reefora Drop join\nGENERAL.METERED:no\nGENERAL.DRIVER:iwlwifi\nGENERAL.DEVICE:lo\nGENERAL.TYPE:loopback\nGENERAL.STATE:10 (unmanaged)\nGENERAL.CONNECTION:--\n";
         let d = parse_devices(t);
         assert_eq!(d.len(), 2);
         assert_eq!(d[0].state, 100);
@@ -398,7 +404,7 @@ mod tests {
     fn hotspots() {
         let (s, p) = new_hotspot();
         assert!(valid_hotspot(&s, &p));
-        assert!(s.starts_with("MeshDrop-") && s.len() == 13);
+        assert!(s.starts_with("ReeforaDrop-") && s.len() == 16);
         assert!(!valid_hotspot("x", "short"));
         assert!(!valid_hotspot("", "longenough"));
     }

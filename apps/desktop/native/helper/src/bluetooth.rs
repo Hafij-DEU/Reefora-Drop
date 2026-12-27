@@ -281,7 +281,7 @@ fn properties_rule(interface: &'static str) -> zbus::Result<MatchRule<'static>> 
 }
 
 pub fn run(args: &[String]) -> Result<()> {
-    let Some(bridge_path) = args.first().cloned() else { anyhow::bail!("usage: meshdrop-helper bluetooth SOCKET") };
+    let Some(bridge_path) = args.first().cloned() else { anyhow::bail!("usage: reefora-drop-helper bluetooth SOCKET") };
     let fail = |e: &dyn std::fmt::Display| -> ! {
         out(json!({ "error": format!("Bluetooth is not available: {e}") }));
         std::process::exit(1);

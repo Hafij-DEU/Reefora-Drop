@@ -26,8 +26,8 @@ Installed-Size: $size
 Section: net
 Priority: optional
 Homepage: https://github.com/Hafij-DEU/meshdrop
-Description: MeshDrop add-on: share with other apps
- Lets MeshDrop find, send to and receive from Android phones and tablets
+Description: Reefora Drop add-on: share with other apps
+ Lets Reefora Drop find, send to and receive from Android phones and tablets
  that use Quick Share, on the same Wi-Fi network.
 CONTROL
 

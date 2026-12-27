@@ -40,7 +40,7 @@ pub fn run_services(args: &[String]) -> Result<()> {
     let service = match args.first().map(String::as_str) {
         Some("connect") => SERVICE,
         Some("pairing") => "_adb-tls-pairing._tcp",
-        _ => anyhow::bail!("usage: meshdrop-helper adb-mdns connect|pairing [NAME]"),
+        _ => anyhow::bail!("usage: reefora-drop-helper adb-mdns connect|pairing [NAME]"),
     };
     let name = args.get(1);
     for (name, address, port) in browse(service, |n| name.is_none_or(|w| n.starts_with(w.as_str())), name.is_some())? {

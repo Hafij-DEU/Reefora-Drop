@@ -661,6 +661,11 @@ export class GDriveManager {
     return def;
   }
 
+  /** What moves now (an app update waits for it). */
+  activeTransfers(): readonly { status: string }[] {
+    return this.state.transfers.filter((t) => t.status === 'active').slice(0, 1);
+  }
+
   private metadata(): Omit<PersistedState, 'transfers'> {
     const { config, liveRules, folderUploads, cancelledFolderBatches, totalFreedBytes } = this.state;
     return { config, liveRules, folderUploads, cancelledFolderBatches, totalFreedBytes };
@@ -3693,7 +3698,7 @@ export class GDriveManager {
     if (method === 'HEAD' || method === 'GET') {
       if (cur.isFolder) {
         res.writeHead(200);
-        res.end('MeshDrop Google Drive WebDAV');
+        res.end('Reefora Drop Google Drive WebDAV');
         return;
       }
       if (method === 'HEAD') {

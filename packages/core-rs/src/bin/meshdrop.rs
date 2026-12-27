@@ -18,7 +18,7 @@ use tokio::sync::mpsc;
 const DEFAULT_MESH_PORT: u16 = 53318;
 const DEFAULT_INGRESS_PORT: u16 = 53319;
 
-const USAGE: &str = "usage: meshdrop <command> [options]
+const USAGE: &str = "usage: reefora-drop <command> [options]
 
 commands:
   id                                    print this device's id
@@ -50,10 +50,10 @@ commands:
                                         to this device (you accept each send) and downloads --share files
 
 options:
-  --home DIR            config dir (default: $MESHDROP_HOME, $XDG_CONFIG_HOME/meshdrop, ~/.config/meshdrop)
+  --home DIR            config dir (default: $MESHDROP_HOME, $XDG_CONFIG_HOME/reefora-drop, ~/.config/reefora-drop)
   --port N              mesh port (default 53318)
-  --inbox DIR           where received files go (default ~/Downloads/MeshDrop)
-  --backup-dir DIR      where photo backups from phones go (default ~/Pictures/MeshDrop Backup)
+  --inbox DIR           where received files go (default ~/Downloads/Reefora Drop)
+  --backup-dir DIR      where photo backups from phones go (default ~/Pictures/Reefora Drop Backup)
   --alias NAME          name shown to peers (default: host name)
   --device-type T       desktop | mobile | headless (default desktop)
   --no-discovery        listen: no multicast announce/discovery
@@ -497,9 +497,9 @@ impl Drop for Signals {
     }
 }
 
-// ---- the running `meshdrop listen` on a home ----
+// ---- the running `reefora-drop listen` on a home ----
 
-/// The `meshdrop listen` running on this home ({pid, port} in listen.pid, live process), or None.
+/// The `reefora-drop listen` running on this home ({pid, port} in listen.pid, live process), or None.
 fn listener(home: &str) -> Option<(i64, u16)> {
     let j: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(home).join("listen.pid")).ok()?).ok()?;
     let pid = j.get("pid")?.as_i64().filter(|p| *p > 0)?;
@@ -777,7 +777,7 @@ async fn cmd_peers(base: &Value, args: &[String]) -> R<i32> {
     let trusted = e.trusted().await;
     let peers = e.call("peers", Value::Null).await?.as_array().cloned().unwrap_or_default();
     if trusted.is_empty() {
-        out("no trusted devices (pair one with `meshdrop pair <host[:port]> <alias>`)");
+        out("no trusted devices (pair one with `reefora-drop pair <host[:port]> <alias>`)");
     }
     for p in &peers {
         let tag = if p.get("trusted") == Some(&json!(true)) { "trusted  " } else { "untrusted" };
@@ -807,8 +807,8 @@ async fn cmd_pair(base: &Value, args: &[String]) -> R<i32> {
     out(&format!("this device id:  {}", e.id));
     // First contact is unauthenticated (trust on first use): only an out-of-band comparison of the
     // ids detects an active man-in-the-middle during pairing.
-    out(&format!("Verify: run `meshdrop id` on the other device and check it shows {their}"));
-    out(&format!("The other device must pair back (meshdrop pair <this-host>:{} <alias>) and should see {}", base["port"].as_u64().unwrap_or(DEFAULT_MESH_PORT as u64), e.id));
+    out(&format!("Verify: run `reefora-drop id` on the other device and check it shows {their}"));
+    out(&format!("The other device must pair back (reefora-drop pair <this-host>:{} <alias>) and should see {}", base["port"].as_u64().unwrap_or(DEFAULT_MESH_PORT as u64), e.id));
     Ok(0)
 }
 
@@ -911,7 +911,7 @@ async fn cmd_send(base: &Value, args: &[String], text: Option<&str>) -> R<i32> {
         out(&format!("preparing {} item(s)...", items.len()));
         let results = e.call("send", json!({ "ids": ids, "items": items })).await?.as_array().cloned().unwrap_or_default();
         if results.is_empty() {
-            err("meshdrop: no trusted device is present (pair one with `meshdrop pair`, or check that it is running)");
+            err("reefora-drop: no trusted device is present (pair one with `reefora-drop pair`, or check that it is running)");
             return Ok(1);
         }
         print_results(&e, &results, &stats).await;
@@ -1016,12 +1016,12 @@ async fn cmd_hub(base: &Value, args: &[String], o: &Opts) -> R<i32> {
         "init" => {
             no_args("hub init", rest)?;
             if listener_running(&home) {
-                return usage("hub init: stop `meshdrop listen` on this device first");
+                return usage("hub init: stop `reefora-drop listen` on this device first");
             }
             let e = Eng::create(base)?;
             let st = e.call("hubInit", json!({ "urls": o.list("url") })).await?;
             out(&format!("mesh created: {}", s(&st["list"], "mesh")));
-            out(&format!("this device is the hub ({}); run `meshdrop listen`, then `meshdrop invite` to add devices", short(&e.id)));
+            out(&format!("this device is the hub ({}); run `reefora-drop listen`, then `reefora-drop invite` to add devices", short(&e.id)));
             Ok(0)
         }
         "status" => {
@@ -1041,7 +1041,7 @@ async fn cmd_hub(base: &Value, args: &[String], o: &Opts) -> R<i32> {
             Ok(0)
         }
         "relays" => {
-            // meshdrop hub relays <id-prefix>=<wss-url>...   (none: no relay hubs)
+            // reefora-drop hub relays <id-prefix>=<wss-url>...   (none: no relay hubs)
             let mut relays = Vec::new();
             for a in rest {
                 match a.find('=') {
@@ -1103,13 +1103,13 @@ async fn cmd_hub(base: &Value, args: &[String], o: &Opts) -> R<i32> {
                 return usage("hub recovery-import: expected <file>");
             }
             if listener_running(&home) {
-                return usage("hub recovery-import: stop `meshdrop listen` on this device first");
+                return usage("hub recovery-import: stop `reefora-drop listen` on this device first");
             }
             let e = Eng::create(base)?;
             let text = std::fs::read_to_string(&rest[0])?;
             let pass = read_passphrase(pass_file, false)?;
             let st = e.call("importRecovery", json!({ "text": text, "passphrase": pass })).await?;
-            out(&format!("restored mesh {}; this device is the hub now (list v{}). Run `meshdrop listen`.", s(&st["list"], "mesh"), js_num(n(&st["list"], "version"))));
+            out(&format!("restored mesh {}; this device is the hub now (list v{}). Run `reefora-drop listen`.", s(&st["list"], "mesh"), js_num(n(&st["list"], "version"))));
             Ok(0)
         }
         _ => usage(format!("hub: unknown subcommand \"{sub}\"")),
@@ -1127,7 +1127,7 @@ async fn cmd_invite(base: &Value) -> R<i32> {
     let uri = s(&inv, "uri");
     out(uri);
     out(&qr(uri));
-    out(if l.is_some() { "valid for 5 minutes, once" } else { "note: start `meshdrop listen` on this device so the invite can be redeemed" });
+    out(if l.is_some() { "valid for 5 minutes, once" } else { "note: start `reefora-drop listen` on this device so the invite can be redeemed" });
     Ok(0)
 }
 
@@ -1137,7 +1137,7 @@ async fn cmd_join(base: &Value, uri: &str) -> R<i32> {
     if status == json!("member") {
         out(&format!("joined: this device is in the mesh (list v{})", js_num(n(&e.hub_status().await, "version"))));
     } else {
-        out("joined provisionally: the inviting device will have the hub sign this device in; keep `meshdrop listen` running");
+        out("joined provisionally: the inviting device will have the hub sign this device in; keep `reefora-drop listen` running");
     }
     Ok(0)
 }
@@ -1146,7 +1146,7 @@ async fn cmd_members(base: &Value) -> R<i32> {
     let e = Eng::create(base)?;
     let ms = e.call("members", Value::Null).await?.as_array().cloned().unwrap_or_default();
     if ms.is_empty() {
-        out("not in a mesh (run `meshdrop hub init`, or `meshdrop join <invite>`)");
+        out("not in a mesh (run `reefora-drop hub init`, or `reefora-drop join <invite>`)");
         return Ok(0);
     }
     for m in &ms {
@@ -1177,7 +1177,7 @@ async fn cmd_reach(base: &Value, args: &[String], o: &Opts) -> R<i32> {
     let m = reach_manager(&home);
     let sub = args.first().map(String::as_str).unwrap_or("status");
     let rest = if args.is_empty() { &args[..] } else { &args[1..] };
-    let applied = || out(if listener_running(&home) { "saved; restart `meshdrop listen` (or the Reefora Drop app) to apply it" } else { "saved; `meshdrop listen` applies it" });
+    let applied = || out(if listener_running(&home) { "saved; restart `reefora-drop listen` (or the Reefora Drop app) to apply it" } else { "saved; `reefora-drop listen` applies it" });
     match sub {
         "status" => {
             let c = m.config();
@@ -1500,16 +1500,16 @@ fn main() {
         match run(argv).await {
             Ok(c) => c,
             Err(Fail::Usage(m)) => {
-                err(&format!("meshdrop: {}", printable(&m)));
+                err(&format!("reefora-drop: {}", printable(&m)));
                 err(USAGE);
                 2
             }
             Err(Fail::Lookup(m)) => {
-                err(&format!("meshdrop: {}", printable(&m)));
+                err(&format!("reefora-drop: {}", printable(&m)));
                 2
             }
             Err(Fail::Other(m)) => {
-                err(&format!("meshdrop: {}", printable(&m)));
+                err(&format!("reefora-drop: {}", printable(&m)));
                 1
             }
         }

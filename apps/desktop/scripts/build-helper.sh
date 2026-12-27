@@ -3,4 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --locked --release --manifest-path native/helper/Cargo.toml
-install -Dm755 native/helper/target/release/meshdrop-helper build/meshdrop-helper
+install -Dm755 native/helper/target/release/meshdrop-helper build/reefora-drop-helper

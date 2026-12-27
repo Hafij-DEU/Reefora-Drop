@@ -1,4 +1,4 @@
-# Releasing MeshDrop
+# Releasing Reefora Drop
 
 These steps change things outside this repository. Do them yourself: nothing here does them for you.
 
@@ -23,11 +23,11 @@ These steps change things outside this repository. Do them yourself: nothing her
 ```json
 {
   "id": "meshdrop",
-  "name": "MeshDrop",
+  "name": "Reefora Drop",
   "summary": "Send files between your PC and phones, on Wi-Fi or through your own hub",
-  "repo": "Hafij-DEU/MeshDrop",
-  "package": "meshdrop",
-  "desktop": "meshdrop.desktop"
+  "repo": "Hafij-DEU/Reefora-Drop",
+  "package": "reefora-drop",
+  "desktop": "reefora-drop.desktop"
 }
 ```
 
@@ -36,8 +36,8 @@ These steps change things outside this repository. Do them yourself: nothing her
 ```json
 {
   "id": "meshdrop",
-  "name": "MeshDrop",
-  "repo": "Hafij-DEU/MeshDrop",
+  "name": "Reefora Drop",
+  "repo": "Hafij-DEU/Reefora-Drop",
   "package": "io.github.hafijbge.meshdrop",
   "icon": "icon_meshdrop"
 }
@@ -45,11 +45,11 @@ These steps change things outside this repository. Do them yourself: nothing her
 
 ## Windows
 
-`MeshDrop-Setup-<version>.exe` (NSIS, x64) is built by the Release workflow, or on a Windows PC with
+`ReeforaDrop-Setup-<version>.exe` (NSIS, x64) is built by the Release workflow, or on a Windows PC with
 `pnpm --filter @meshdrop/desktop dist:win` (into `apps/desktop/dist-win/`). It installs for every user
-(administrator once) and, through `build/installer.nsh`: a Windows Firewall rule for MeshDrop.exe, the
-`meshdrop` command (`bin/meshdrop.cmd`) on the system PATH and Explorer's Send to → MeshDrop; the
-uninstaller takes them away again. The config lives in `%LOCALAPPDATA%\MeshDrop`.
+(administrator once) and, through `build/installer.nsh`: a Windows Firewall rule for ReeforaDrop.exe, the
+`reefora-drop` command (`bin/reefora-drop.cmd`; `meshdrop` still works) on the system PATH and Explorer's Send to → Reefora Drop; the
+uninstaller takes them away again. The config lives in `%LOCALAPPDATA%\ReeforaDrop`.
 
 The Windows parts are in `src/main/windows.ts`: remote input through `build/meshdrop-input.ps1`
 (SendInput), PC actions, Start menu apps, ringing, the battery and the clipboard shortcut (Electron's

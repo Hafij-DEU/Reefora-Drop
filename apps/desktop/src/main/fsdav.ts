@@ -340,7 +340,7 @@ export class FsDav {
       rows
         .map(([segs, e]) => {
           const props = [
-            `<D:displayname>${xml(segs.length > 1 ? e.name : 'MeshDrop')}</D:displayname>`,
+            `<D:displayname>${xml(segs.length > 1 ? e.name : 'Reefora Drop')}</D:displayname>`,
             e.dir ? '<D:resourcetype><D:collection/></D:resourcetype>' : '<D:resourcetype/>',
             e.mtime ? `<D:getlastmodified>${new Date(e.mtime).toUTCString()}</D:getlastmodified>` : '',
             e.dir ? '' : `<D:getcontentlength>${e.size}</D:getcontentlength><D:getcontenttype>${xml(mimeOf(e.name))}</D:getcontenttype>`,

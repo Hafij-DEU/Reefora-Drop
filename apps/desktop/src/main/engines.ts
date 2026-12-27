@@ -59,7 +59,7 @@ async function viaHelper<T>(args: string[], timeout: number, env?: NodeJS.Proces
     const { stdout } = await run;
     return JSON.parse(stdout) as T;
   } catch (e) {
-    const stderr = (e as { stderr?: string }).stderr?.trim().split('\n').pop()?.replace(/^meshdrop-helper: /, '');
+    const stderr = (e as { stderr?: string }).stderr?.trim().split('\n').pop()?.replace(/^reefora-drop-helper: /, '');
     throw new Error(stderr || (e instanceof Error ? e.message : String(e)));
   }
 }

@@ -10,19 +10,21 @@ import { createInterface } from 'node:readline';
 import { basename, delimiter, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { configDir } from '@meshdrop/core/src/paths.ts';
+import { adoptConfigDir, configDir, renamedDir } from '@meshdrop/core/src/paths.ts';
 import type { EngineOptions } from '@meshdrop/core/src/engine.ts';
 import type { AppState, DeskLaunchOpts, GDriveUploadProgress, LinkCreateInput, ReachInput, ReceivedRecord, SendItemInput, Settings } from '../shared/api.ts';
 import { AppController, type Platform } from './controller.ts';
 import { setDeskHelper, deskApps, deskClose, deskGroupClose, deskGroupOpen, deskIcons, deskKey, deskLaunch, deskOrient, deskStopAll, deskThemeSync, disposeEngines, engineStatus, phoneCalls, phoneDial, phoneQuickSetting, phoneQuickState, phoneSendSms, phoneSms } from './engines.ts';
 import { coreAsync, rustCoreAvailable } from '@meshdrop/core/src/rust-engine.ts';
-import { autostartDir, gnomeShortcutCommands, installNautilusScript, parseStrList, READ_KEYBINDINGS, sendArgs, setAutostart, validBinding } from './desktop.ts';
+import { adoptOldNames, autostartDir, gnomeShortcutCommands, installNautilusScript, parseStrList, READ_KEYBINDINGS, sendArgs, setAutostart, validBinding } from './desktop.ts';
 import { HistoryStore } from './history.ts';
 import { Laser, mediaPlatform, pcApps, remotePlatform } from './remote.ts';
 import { gtkToAccelerator, parseFileNameW, printWin, savedShortcut, saveShortcut, winRemotePlatform, writeClipboardFilesWin } from './windows.ts';
+import { androidApp, androidInstall, androidPhones } from './phone-install.ts';
 import { setupPhones } from './phonesetup.ts';
 import { pcAppFor, phoneAppsView } from './phone-app.ts';
-import { onReplaced } from './selfupdate.ts';
+import { cleanUpdates, onReplaced, SelfUpdate } from './selfupdate.ts';
+import { transferRunning } from '../shared/update.ts';
 import { HANDOFF_PORT, startHandoffServer } from './handoff.ts';
 import { SettingsStore, defaultSettings } from './settings.ts';
 import { bluezPlatform } from './bluetooth.ts';
@@ -40,7 +42,8 @@ import { phoneKeyringSet, phoneLoginAutoSelectSet, phoneLoginCreate, phoneLoginF
 const execFileP = promisify(execFile);
 const TEST = process.env.MESHDROP_TEST === '1';
 const WIN = process.platform === 'win32';
-const APP_ID = 'io.github.hafijbge.meshdrop';
+const APP_ID = 'io.github.hafijbge.reefora-drop';
+if (app.isPackaged && !TEST) adoptConfigDir();
 const HOME = process.env.MESHDROP_HOME ?? configDir();
 const ICONS = join(__dirname, '../icons');
 /** Set in the clipboard helper this app starts for itself on Linux (its Chromium profile dir). */
@@ -66,7 +69,7 @@ const phoneMedia = new PhoneMedia((session) => {
 
 /** MeshDrop's Rust desktop helper (camera sink, phone media player, wireless ADB discovery). */
 function nativeHelper(): string {
-  return join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'meshdrop-helper');
+  return join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'reefora-drop-helper');
 }
 
 function syncPhoneMusic(enabled: boolean): void {
@@ -409,10 +412,10 @@ const platform: Platform = {
     void w.loadURL(url);
   },
   extensionDir: async () => {
-    // copied into Documents (where App Hub keeps it up to date too): a snap browser (Brave, Opera)
+    // copied into Documents (where Reefora Hub keeps it up to date too): a snap browser (Brave, Opera)
     // can read it there, not under /opt
     const src = app.isPackaged ? join(process.resourcesPath, 'browser-extension') : join(__dirname, '../../../browser-extension');
-    const dest = join(app.getPath('documents'), 'MeshDrop Browser Extension');
+    const dest = renamedDir(app.getPath('documents'), 'Reefora Drop Browser Extension', 'MeshDrop Browser Extension');
     cpSync(src, dest, { recursive: true, force: true });
     return dest;
   },
@@ -568,6 +571,16 @@ function wireIpc(): void {
     });
   };
   handle('getState', (_e) => ctl().state());
+  const update = new SelfUpdate(app.getVersion(), {
+    busy: () => transferRunning(controller?.state() ?? null, gdrive?.activeTransfers()),
+    progress: (percent) => win && !win.isDestroyed() && win.webContents.send('meshdrop:updateProgress', percent),
+  });
+  handle('updateLatest', () => update.latest());
+  handle('updateInstall', async () => {
+    await update.install();
+    // Windows: the installer waits for this app's files; it opens the new version itself
+    if (WIN) setTimeout(quit, 3000);
+  });
   handle('phoneLoginStatus', () => phoneLoginStatus());
   handle('phoneLoginAutoSelectSet', (event, enabled) => {
     if (event.sender !== win?.webContents || TEST || typeof enabled !== 'boolean') throw new ArgError('Open Phone sign-in in the main window.');
@@ -720,6 +733,11 @@ function wireIpc(): void {
   handle('watchOpen', (_e, u) => ctl().watchOpen(str(u, 2048)));
   handle('watchEnd', (_e, c) => ctl().watchEnd(str(c, 6)));
   handle('watchPlayLocal', (_e, c, p) => ctl().watchPlayLocal(str(c, 6), str(p)));
+  handle('androidApp', () => androidApp());
+  handle('androidPhones', () => androidPhones());
+  handle('androidInstall', (event, serial) =>
+    androidInstall(str(serial, 200), (percent) => !event.sender.isDestroyed() && event.sender.send('meshdrop:androidInstallProgress', percent)),
+  );
   handle('setupPhones', () => setupPhones('adb', nativeHelper()));
   handle('installTimestamp', () => {
     if (!app.isPackaged) return null;
@@ -1244,6 +1262,11 @@ if (CLIP_HELPER) {
       });
     }
     if (WIN && !TEST) {
+      try {
+        cleanUpdates();
+      } catch {
+        // still in use: the next start
+      }
       const binding = savedShortcut(HOME);
       try {
         if (binding) registerWinShortcut(binding, false);
@@ -1254,6 +1277,7 @@ if (CLIP_HELPER) {
     if (app.isPackaged && !TEST && process.platform === 'linux') {
       try {
         installNautilusScript(launchCommand());
+        void adoptOldNames(launchCommand(), async (cmd, args) => (await execFileP(cmd, args)).stdout).catch(() => undefined);
       } catch {
         // no Files integration: everything else works
       }

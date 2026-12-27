@@ -137,7 +137,7 @@ export function WebcamPc({ state, run, phones }: { state: AppState; run: Run; ph
               </div>
               <p className="muted rcard-sub">
                 {liveCam
-                  ? t('Pick "MeshDrop camera" in Zoom, Meet, Brave or OBS.')
+                  ? t('Pick "Reefora Drop camera" in Zoom, Meet, Brave or OBS.')
                   : activePhone
                     ? cam.on
                       ? t('Connecting to camera on {name}…', { name: activePhone.alias })
@@ -242,7 +242,7 @@ export function WebcamPc({ state, run, phones }: { state: AppState; run: Run; ph
 }
 
 /**
- * Test preview: opens "MeshDrop camera" here, as a call app would, and shows the picture, its size and
+ * Test preview: opens "Reefora Drop camera" here, as a call app would, and shows the picture, its size and
  * how many frames a second arrive. No frames for a few seconds says so.
  */
 function CameraTest() {
@@ -278,7 +278,7 @@ function CameraTest() {
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const camera = devices.find((d) => d.kind === 'videoinput' && /meshdrop|reefora drop/i.test(d.label));
-        if (!camera) throw new Error(t('"MeshDrop camera" was not found on this PC.'));
+        if (!camera) throw new Error(t('"Reefora Drop camera" was not found on this PC.'));
         stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: camera.deviceId } }, audio: false });
         if (stopped || !video.current) return stream.getTracks().forEach((track) => track.stop());
         stream.getVideoTracks()[0]?.addEventListener('ended', reopen);
@@ -307,7 +307,7 @@ function CameraTest() {
       <label className="srow srow-click">
         <span className="srow-text">
           <span className="srow-label">{t('Test preview')}</span>
-          <span className="srow-hint">{t('See what video calls get from "MeshDrop camera".')}</span>
+          <span className="srow-hint">{t('See what video calls get from "Reefora Drop camera".')}</span>
         </span>
         <span className="srow-ctrl">
           <Switch checked={on} label={t('Test preview')} onChange={setOn} />

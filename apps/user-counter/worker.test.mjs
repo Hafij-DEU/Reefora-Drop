@@ -116,6 +116,13 @@ test('release checks: one answer for everybody, public repositories only, the to
     assert.equal(asked.length, 2); // is it public, then the releases
     assert.equal(asked[1][1].authorization, 'Bearer tok-secret');
     assert.ok(!(text + JSON.stringify([...first.headers])).includes('tok-secret'));
+    // a page of another origin may read them (Reefora Scan), and nothing but these
+    const open = (r) => r.headers.get('access-control-allow-origin');
+    assert.equal(open(first), '*');
+    assert.equal(open(await get('Hafij-DEU/harbor/releases?per_page=30', { 'if-none-match': first.headers.get('etag') })), '*');
+    assert.equal(open(await get('torvalds/linux/releases')), '*');
+    assert.equal(open(await worker.fetch(new Request('http://x/v1/stats'), env)), null);
+    assert.equal(open(await worker.fetch(new Request('http://x/v1/github/repos/Hafij-DEU/harbor/releases', { method: 'POST' }), env)), null);
     for (let i = 0; i < 50; i++) assert.equal((await get('hafij-deu/Harbor/releases?per_page=30&x=' + i)).status, 200);
     assert.equal(asked.length, 2); // fifty people, no further request
     assert.equal((await get('Hafij-DEU/harbor/releases?per_page=30', { 'if-none-match': first.headers.get('etag') })).status, 304);

@@ -70,7 +70,7 @@ import { pairingCode, writeFileAtomic } from './trust.ts';
 import { DEFAULT_MESH_PORT, Discovery, MAX_ALIAS_CHARS, type Announce, type DiscoveryOptions, type PeerInfo } from './discovery.ts';
 import { deviceIdOf, loadOrCreateIdentity, type Identity } from './identity.ts';
 import { Inbox } from './inbox.ts';
-import { configDir } from './paths.ts';
+import { configDir, renamedDir } from './paths.ts';
 import { multiSend } from './transfer/multisend.ts';
 import { Outbox, isSessionActive, postCancel, sendTo, type OutboxEntry, type SendItem, type SendResult, type Target } from './transfer/send.ts';
 
@@ -219,9 +219,9 @@ export type EnginePeer = PeerInfo & { trusted: boolean; trustedAlias?: string };
 export interface EngineOptions {
   /** Config dir (default configDir(): $MESHDROP_HOME, $XDG_CONFIG_HOME/meshdrop, ~/.config/meshdrop). */
   home?: string;
-  /** Inbox root (default ~/Downloads/MeshDrop). */
+  /** Inbox root (default ~/Downloads/Reefora Drop). */
   inbox?: string;
-  /** Photo backups from phones land in <backupDir>/<phone name>/ (default ~/Pictures/MeshDrop Backup). */
+  /** Photo backups from phones land in <backupDir>/<phone name>/ (default ~/Pictures/Reefora Drop Backup). */
   backupDir?: string;
   /** Mesh HTTPS port (default 53318; 0 picks a free port, see `engine.port`). */
   port?: number;
@@ -650,7 +650,7 @@ export class Engine extends EventEmitter {
     this.home = home;
     this.opts = opts;
     this.trust = new LiveTrustStore(join(home, 'trust.json'));
-    this.inboxDir = opts.inbox ?? join(homedir(), 'Downloads', 'MeshDrop');
+    this.inboxDir = opts.inbox ?? renamedDir(join(homedir(), 'Downloads'), 'Reefora Drop', 'MeshDrop');
     this.inbox = new Inbox(this.inboxDir);
     this.outbox = new Outbox(join(home, 'outbox'));
     this.manualFile = join(home, 'manual-peers.json');
@@ -1764,7 +1764,7 @@ export class Engine extends EventEmitter {
   private readonly backupSessions = new Map<string, string>();
 
   get backupDir(): string {
-    return this.opts.backupDir ?? join(homedir(), 'Pictures', 'MeshDrop Backup');
+    return this.opts.backupDir ?? renamedDir(join(homedir(), 'Pictures'), 'Reefora Drop Backup', 'MeshDrop Backup');
   }
 
   /**
@@ -2051,7 +2051,7 @@ export class Engine extends EventEmitter {
    * for 15 min. Also written to invite.json so a running `listen` honours it.
    */
   createInvite(opts: { group?: boolean } = {}): { invite: Invite; uri: string } {
-    if (!this.mesh) throw new Error('invite: this device is not in a mesh (run `meshdrop hub init` or join one)');
+    if (!this.mesh) throw new Error('invite: this device is not in a mesh (run `reefora-drop hub init` or join one)');
     const list = this.mesh.list();
     const uses = opts.group ? INVITE_GROUP_USES : 1;
     const invite = this.invites.create(this.identity.deviceId, list.mesh, this.lanAddrs(this.port), list.hub.urls, uses);
@@ -2461,7 +2461,7 @@ export class Engine extends EventEmitter {
   private lsPort = 0;
 
   private lsSelf(): LsInfo {
-    return { alias: this.alias, version: '2.0', deviceModel: 'MeshDrop', deviceType: this.deviceType === 'mobile' ? 'mobile' : this.deviceType === 'headless' ? 'headless' : 'desktop', fingerprint: this.identity.deviceId, port: this.lsPort || LS_PORT, protocol: 'https', download: false };
+    return { alias: this.alias, version: '2.0', deviceModel: 'Reefora Drop', deviceType: this.deviceType === 'mobile' ? 'mobile' : this.deviceType === 'headless' ? 'headless' : 'desktop', fingerprint: this.identity.deviceId, port: this.lsPort || LS_PORT, protocol: 'https', download: false };
   }
 
   private onLocalSend(e: LsEvent): void {

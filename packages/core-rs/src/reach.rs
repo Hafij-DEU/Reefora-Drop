@@ -1516,7 +1516,7 @@ impl ReachManager {
             let igd = igd_from_location(&ssdp_discover(&ssdp).await?).await?;
             let host = url::Url::parse(&igd.control)?.host_str().unwrap_or_default().to_string();
             let me = local_address_for(&host)?;
-            upnp_map(&igd, &Mapping { external_port: ext, internal_port: port, internal_client: &me, description: "MeshDrop hub", lease_sec: 0 }).await?;
+            upnp_map(&igd, &Mapping { external_port: ext, internal_port: port, internal_client: &me, description: "Reefora Drop hub", lease_sec: 0 }).await?;
             Ok(igd)
         }
         .await;

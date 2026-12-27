@@ -67,7 +67,7 @@ EVIOCGRAB = _ioc(1, 0x45, 0x90, 4)
 UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT = _ioc(1, 0x55, 100, 4), _ioc(1, 0x55, 101, 4), _ioc(1, 0x55, 103, 4)
 UI_DEV_SETUP, UI_ABS_SETUP = _ioc(1, 0x55, 3, 92), _ioc(1, 0x55, 4, 28)
 UI_DEV_CREATE, UI_DEV_DESTROY = _ioc(0, 0x55, 1, 0), _ioc(0, 0x55, 2, 0)
-VIRTUAL_NAME = b"MeshDrop virtual pointer"
+VIRTUAL_NAME = b"Reefora Drop virtual pointer"
 ABS_MAXV = 65535
 
 SIDES = {"left": 1, "right": 2, "top": 3, "bottom": 4}

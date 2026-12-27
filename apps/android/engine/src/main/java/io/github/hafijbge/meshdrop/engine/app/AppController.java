@@ -2252,7 +2252,7 @@ public final class AppController {
                 return fsDavUrl(a0 instanceof String ? (String) a0 : null);
             case "fsOpenApp": {
                 String id = a0 instanceof String ? (String) a0 : null;
-                return platform.fsOpenApp(fsDavUrl(id), id == null ? "MeshDrop" : String.valueOf(aliasOf(id)));
+                return platform.fsOpenApp(fsDavUrl(id), id == null ? "Reefora Drop" : String.valueOf(aliasOf(id)));
             }
             case "fsPermission":
                 platform.fsRequestPermission();

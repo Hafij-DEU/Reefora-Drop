@@ -268,7 +268,7 @@ fn take_over(device: &str) {
     if let Some(old) = std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<u32>().ok()).filter(|p| *p != me) {
         let cmdline = std::fs::read(format!("/proc/{old}/cmdline")).unwrap_or_default();
         let text = String::from_utf8_lossy(&cmdline);
-        if text.contains("meshdrop-helper") && text.contains("camera-sink") {
+        if text.contains("drop-helper") && text.contains("camera-sink") {
             unsafe { libc::kill(old as i32, libc::SIGTERM) };
             for step in 0..40 {
                 if !std::path::Path::new(&format!("/proc/{old}")).exists() {

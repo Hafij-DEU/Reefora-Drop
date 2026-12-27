@@ -532,7 +532,7 @@ fn propfind(dav: &Dav, req: &Request, p: &Parsed, w: &mut TcpStream) -> std::res
     }
     let mut x = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\">");
     for (segs, e) in rows {
-        let mut props = format!("<D:displayname>{}</D:displayname>", xml(if segs.len() > 1 { &e.name } else { "MeshDrop" }));
+        let mut props = format!("<D:displayname>{}</D:displayname>", xml(if segs.len() > 1 { &e.name } else { "Reefora Drop" }));
         props.push_str(if e.dir { "<D:resourcetype><D:collection/></D:resourcetype>" } else { "<D:resourcetype/>" });
         if e.mtime != 0.0 {
             props.push_str(&format!("<D:getlastmodified>{}</D:getlastmodified>", http_date(e.mtime)));
