@@ -6,8 +6,8 @@
 
 Formerly **MeshDrop**. The new version installs over it and keeps your devices and settings; the old `meshdrop` command still works. The Android app keeps its old package name, so it updates in place.
 
-**Your devices, one private mesh.** Send files, text and your clipboard between your Ubuntu PC and Android
-phones, control the PC from the phone, watch videos together, and pick up a page on another device where you
+**Your devices, one private mesh.** Send files, text and your clipboard between your Ubuntu or Windows PC and
+Android phones, control the PC from the phone, watch videos together, and pick up a page on another device where you
 left off. End-to-end encrypted, no account, no third-party server.
 
 [![Latest release](https://img.shields.io/github/v/release/Hafij-DEU/Reefora-Drop?label=release&color=7c3aed)](https://github.com/Hafij-DEU/Reefora-Drop/releases/latest)
@@ -23,9 +23,10 @@ left off. End-to-end encrypted, no account, no third-party server.
 [**Download for Android**](https://github.com/Hafij-DEU/Reefora-Drop/releases) ·
 [Features](#features) · [Screenshots](#screenshots) · [Guide](#guide)
 
-<img src="docs/media/demo.gif" width="800" alt="Reefora Drop on the PC: Home, Send, Watch party, Remote, Continue, then switching to the light theme">
-
-<sub>12-second tour ([MP4](docs/media/demo.mp4)): Home → Send → Watch party → Remote → Continue → Settings → light theme.</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/desktop-home-dark.webp">
+  <img src="docs/media/desktop-home-light.webp" alt="Reefora Drop Home on the PC" width="820">
+</picture>
 
 </div>
 
@@ -109,26 +110,16 @@ grab the PC clipboard, a party drop board, LocalSend compatible, light & dark th
 
 <table>
 <tr>
-<td colspan="2" align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/desktop-home-dark.webp">
-  <img src="docs/media/desktop-home-light.webp" alt="Reefora Drop Home on the PC" width="820">
-</picture>
-<br><sub>Home on the PC: every feature one click away (light or dark follows your GitHub theme)</sub>
-</td>
+<td align="center" width="50%"><img src="docs/media/desktop-send.webp" alt="Send" width="400"><br><sub>Send to one or all devices</sub></td>
+<td align="center" width="50%"><img src="docs/media/desktop-received.webp" alt="Received" width="400"><br><sub>Received files and messages</sub></td>
 </tr>
 <tr>
-<td align="center" width="50%"><img src="docs/media/desktop-watch-dark.webp" alt="Watch party" width="400"><br><sub>Watch party</sub></td>
-<td align="center" width="50%"><img src="docs/media/desktop-send-dark.webp" alt="Send" width="400"><br><sub>Send to one or all devices</sub></td>
+<td align="center" width="50%"><img src="docs/media/desktop-watch.webp" alt="Watch together" width="400"><br><sub>Watch together</sub></td>
+<td align="center" width="50%"><img src="docs/media/desktop-remote.webp" alt="Remote control" width="400"><br><sub>Remote control and find my device</sub></td>
 </tr>
-</table>
-
-<table>
 <tr>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-home-dark.webp"><img src="docs/media/phone-home-light.webp" alt="Home, phone size" width="200"></picture><br><sub>Home</sub></td>
-<td align="center"><img src="docs/media/phone-send-light.webp" alt="Send, phone size" width="200"><br><sub>Send</sub></td>
-<td align="center"><img src="docs/media/phone-remote-dark.webp" alt="Remote touchpad" width="200"><br><sub>Remote</sub></td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-more-dark.webp"><img src="docs/media/phone-more-light.webp" alt="All features" width="200"></picture><br><sub>Everything else</sub></td>
+<td align="center" width="50%"><img src="docs/media/desktop-sync.webp" alt="Folder sync" width="400"><br><sub>Folder sync and photo backup</sub></td>
+<td align="center" width="50%"><img src="docs/media/desktop-home-dark.webp" alt="Dark theme" width="400"><br><sub>The dark theme</sub></td>
 </tr>
 </table>
 
