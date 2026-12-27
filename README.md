@@ -123,6 +123,14 @@ grab the PC clipboard, a party drop board, LocalSend compatible, light & dark th
 </tr>
 </table>
 
+<table>
+<tr>
+<td align="center"><img src="docs/media/phone-home.webp" alt="Home, on the phone" width="240"><br><sub>Home</sub></td>
+<td align="center"><img src="docs/media/phone-remote.webp" alt="The phone as a touchpad, on the phone" width="240"><br><sub>The phone as a touchpad</sub></td>
+<td align="center"><img src="docs/media/phone-more.webp" alt="More tools, on the phone" width="240"><br><sub>More tools</sub></td>
+</tr>
+</table>
+
 ## Get started
 
 | | |
