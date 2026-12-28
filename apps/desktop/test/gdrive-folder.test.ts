@@ -1,9 +1,10 @@
 // Uploading a folder to Google Drive and checking it: in the Rust core (packages/core-rs/src/drive_folder.rs)
 // and in TypeScript, the same, against a Drive server on this computer.
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanUp } from './clean-up.ts';
 import { engineKind } from '@meshdrop/core/src/engine-select.ts';
 import { coreAsync } from '@meshdrop/core/src/rust-engine.ts';
 import { GDriveManager } from '../src/main/gdrive.ts';
@@ -38,7 +39,7 @@ describe.each(engineKind() === 'rust' ? ['core', 'typescript'] : ['typescript'])
   });
   afterEach(() => {
     drive.stop();
-    rmSync(dir, { recursive: true, force: true });
+    cleanUp(dir);
   });
 
   const put = (name: string, text: string) => {
@@ -104,7 +105,8 @@ describe.each(engineKind() === 'rust' ? ['core', 'typescript'] : ['typescript'])
     expect(server.nodes.filter((n) => !n.data)).toHaveLength(4);
   });
 
-  it('is not safe to delete when a part of it could not be read', async () => {
+  // a folder without read permission
+  it.skipIf(process.platform === 'win32')('is not safe to delete when a part of it could not be read', async () => {
     if (process.getuid!() === 0) return;
     put('a.txt', 'a');
     put('locked/b.txt', 'b');

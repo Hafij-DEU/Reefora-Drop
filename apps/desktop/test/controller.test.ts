@@ -226,12 +226,12 @@ describe('AppController', () => {
     });
     const t0 = Date.now();
     await A.c.send([bId], [{ kind: 'dir', path: dir }]);
-    await until(() => A.c.state().transfers.some((t) => t.deviceId === bId && t.status === 'done'), 60_000);
+    await until(() => A.c.state().transfers.some((t) => t.deviceId === bId && t.status === 'done'), 150_000); // Windows with Defender: about 20 ms a file
     await sleep(250);
     const secs = (Date.now() - t0) / 1000;
     expect(updates).toBeGreaterThan(0);
     expect(updates).toBeLessThanOrEqual(Math.ceil(secs * 10) + 2);
-  }, 90_000);
+  }, 180_000);
 
   it('keeps two concurrent sends to one device apart', async () => {
     const A = await make('a');
@@ -482,11 +482,12 @@ describe('AppController guests', () => {
   it('a received program or script is shown in its folder, never started (security review #13)', async () => {
     const A = await make('ay');
     mkdirSync(A.inbox, { recursive: true });
-    for (const n of ['photo.jpg', 'evil.desktop', 'run.sh', 'noext']) writeFileSync(join(A.inbox, n), 'x');
-    chmodSync(join(A.inbox, 'noext'), 0o755);
-    for (const n of ['photo.jpg', 'evil.desktop', 'run.sh', 'noext']) await A.c.openFile(join(A.inbox, n));
+    const programs = ['evil.desktop', 'run.sh', process.platform === 'win32' ? 'evil.HTA' : 'noext']; // Windows has no executable bit, and more kinds of programs
+    for (const n of ['photo.jpg', ...programs]) writeFileSync(join(A.inbox, n), 'x');
+    chmodSync(join(A.inbox, programs[2]!), 0o755);
+    for (const n of ['photo.jpg', ...programs]) await A.c.openFile(join(A.inbox, n));
     expect(A.p.opened).toEqual([join(A.inbox, 'photo.jpg')]);
-    expect(A.p.revealed).toEqual(['evil.desktop', 'run.sh', 'noext'].map((n) => join(A.inbox, n)));
+    expect(A.p.revealed).toEqual(programs.map((n) => join(A.inbox, n)));
   });
 
   it('opens a guest link for the set length, prompts for an offer, and records what was received', async () => {
@@ -645,7 +646,8 @@ describe('AppController internet access', () => {
     expect(A.c.state().deviceStatus?.[bId]).toMatchObject({ battery: { level: 42, charging: true } });
   });
 
-  it('M14: a shared hotspot is joined when the Wi-Fi is free, offered when not; hosting asks before leaving a network', async () => {
+  // NetworkManager
+  it.skipIf(process.platform === 'win32')('M14: a shared hotspot is joined when the Wi-Fi is free, offered when not; hosting asks before leaving a network', async () => {
     let network = '';
     const calls: string[][] = [];
     const nmcli: Run = async (_c, args) => {

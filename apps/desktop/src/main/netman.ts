@@ -27,8 +27,10 @@ export const run: Run = (cmd, args) =>
 export const HOTSPOT_PROFILE = 'Reefora Drop hotspot';
 /** The profile made to join a phone's hotspot (one at a time, replaced on each join). */
 export const JOIN_PROFILE = 'Reefora Drop join';
-/** NetworkManager's shared mode gives the hosting PC this address. */
-export const HOTSPOT_HOST_IP = '10.42.0.1';
+/** NetworkManager's shared mode, or Windows, gives the hosting PC this address. */
+export const HOTSPOT_HOST_IP = process.platform === 'win32' ? '192.168.137.1' : '10.42.0.1';
+/** Hosting leaves the network this PC is on (Windows runs both at once). */
+export const HOSTING_LEAVES = process.platform !== 'win32';
 
 export interface NmDevice {
   device: string;
@@ -146,7 +148,7 @@ export interface Guard {
 /** Runs `meshdrop-helper netman ...` and parses its JSON; the error is the helper's message. */
 function helperJson<T>(helper: string, args: string[], input?: string): Promise<T> {
   return new Promise((res, rej) => {
-    const c = execFile(helper, ['netman', ...args], { timeout: 180_000 }, (err, stdout, stderr) => {
+    const c = execFile(helper, ['netman', ...args], { timeout: 180_000, windowsHide: true }, (err, stdout, stderr) => {
       if (err) return rej(new Error(String(stderr).trim().split('\n').pop()?.replace(/^reefora-drop-helper: /, '').replace(/^Error: /, '') || err.message));
       try {
         res(JSON.parse(String(stdout) || 'null') as T);
@@ -178,7 +180,7 @@ export class RustTetherGuard implements Guard {
   async setEnabled(on: boolean): Promise<void> {
     if (on === (this.#child !== null)) return;
     if (on) {
-      const c = spawn(this.#helper, ['netman', 'guard'], { stdio: ['pipe', 'pipe', 'ignore'] });
+      const c = spawn(this.#helper, ['netman', 'guard'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
       this.#child = c;
       c.stdin!.on('error', () => undefined);
       c.on('error', () => undefined);
@@ -333,7 +335,8 @@ export class NetMan {
    *  (`/run/harbor-hotspot`) when running, or invokes `~/.local/bin/harbor-hotspot-ctl on` so
    *  router Wi-Fi stays connected and shares internet over `harbor-ap0` (`10.42.10.1`). */
   async host(): Promise<{ ssid: string; psk: string; concurrent?: boolean }> {
-    if (this.#helper) return helperJson(this.#helper, ['host']);
+    // Windows' helper takes the name and password from here (used without a network to share)
+    if (this.#helper) return helperJson(this.#helper, ['host'], process.platform === 'win32' ? JSON.stringify(savedHotspot()) : undefined);
     const activeHarbor = readHarborHotspot();
     if (activeHarbor) return { ...activeHarbor, concurrent: true };
 

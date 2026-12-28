@@ -51,6 +51,7 @@ commands:
                                         how this hub is reached from the internet (applied by listen)
   hub recovery-export <file>            save the mesh root key + device list, passphrase-encrypted
   hub recovery-import <file>            restore a mesh on this (fresh) device; it becomes the hub
+  hub share-import <file>               add this device as one more hub; the old hub stays and comes first
   invite                                print a single-use QR invite (valid 5 minutes)
   join <meshdrop://join?...> [--alias]  join a mesh with an invite
   members                               list the devices in this mesh
@@ -651,11 +652,16 @@ async function cmdHub(base: EngineOptions, args: string[], urls: string[], passF
       out(`saved ${printable(rest[0]!)}; keep it and the passphrase safe: together they control the mesh`);
       return 0;
     }
+    case 'share-import':
     case 'recovery-import': {
-      if (rest.length !== 1) throw new UsageError('hub recovery-import: expected <file>');
-      if (listenerRunning(home)) throw new UsageError('hub recovery-import: stop `reefora-drop listen` on this device first');
+      if (rest.length !== 1) throw new UsageError(`hub ${sub}: expected <file>`);
+      if (listenerRunning(home)) throw new UsageError(`hub ${sub}: stop \`reefora-drop listen\` on this device first`);
       const e = await createEngine(base);
-      const s = await e.importRecovery(readFileSync(rest[0]!, 'utf8'), await readPassphrase(passFile, false));
+      const s = await e.importRecovery(readFileSync(rest[0]!, 'utf8'), await readPassphrase(passFile, false), sub === 'share-import');
+      if (sub === 'share-import') {
+        out(`this device can be the hub of mesh ${s.list.mesh} too (list v${s.list.version}). Run \`reefora-drop listen\`.`);
+        return 0;
+      }
       out(`restored mesh ${s.list.mesh}; this device is the hub now (list v${s.list.version}). Run \`reefora-drop listen\`.`);
       return 0;
     }

@@ -7,7 +7,6 @@ import { Glyph, Switch } from './Kit.tsx';
 import { Peer } from './Peer.tsx';
 import { t } from '../i18n.ts';
 
-const WINDOWS = /Windows NT/.test(navigator.userAgent);
 const CAM_ICON = 'M23 7l-7 5 7 5V7zM1 5h15v14H1z';
 const MIC_ICON = 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3';
 const ROTATE_ICON = 'M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5';
@@ -48,16 +47,10 @@ export function WebcamPc({ state, run, phones }: { state: AppState; run: Run; ph
 
   const isOn = tab === 'camera' ? cam.on : mic.on;
   const feedErr = tab === 'camera' ? state.feedError?.webcam : state.feedError?.phoneMic;
-  const canStart = !WINDOWS && !!activePhone;
+  const canStart = !!activePhone;
 
   return (
     <div className="cam-stack">
-      {WINDOWS && (
-        <div className="banner warn" role="alert">
-          {t('That PC cannot do this yet: sound, camera and microphone need Reefora Drop on Linux for now.')}
-        </div>
-      )}
-
       {/* Top bar: Camera / Microphone tabs on the left, central On/Off switch on the right */}
       <div className={`rcard cam-topbar${isOn ? ' active' : ''}`}>
         <div className="segmented cam-tabs" role="tablist">
@@ -193,7 +186,7 @@ export function WebcamPc({ state, run, phones }: { state: AppState; run: Run; ph
               </span>
             </label>
           </div>
-          {!WINDOWS && <CameraTest />}
+          <CameraTest />
         </div>
       )}
 
@@ -215,7 +208,9 @@ export function WebcamPc({ state, run, phones }: { state: AppState; run: Run; ph
               </div>
               <p className="muted rcard-sub">
                 {liveMic
-                  ? t('Pick the Reefora Drop microphone in your call or recording app.')
+                  ? state.micName
+                    ? t('Pick "{name}" as the microphone in your call or recording app.', { name: state.micName })
+                    : t('Pick the Reefora Drop microphone in your call or recording app.')
                   : activePhone
                     ? mic.on
                       ? t('Connecting to microphone on {name}…', { name: activePhone.alias })

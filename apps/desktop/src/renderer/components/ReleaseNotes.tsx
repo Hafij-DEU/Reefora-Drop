@@ -24,6 +24,12 @@ function atOrBefore(a: string, b: string): boolean {
 // Newest first. Every nightly adds its entry here together with its What's new entry below.
 const pageChanges: readonly { version: string; changes: readonly PageChange[] }[] = [
   {
+    version: '0.18.0',
+    changes: [
+      { page: 'Mesh', kind: 'new', text: 'Several PCs can be the hub, in the order you choose: Hub priority.' },
+    ],
+  },
+  {
     version: '0.17.0',
     changes: [
       { page: 'General', kind: 'new', text: 'Updates: the daily check for new versions, and Check now.' },
@@ -598,6 +604,20 @@ const pageChanges: readonly { version: string; changes: readonly PageChange[] }[
 ];
 
 const releases = [
+  {
+    version: '0.18.0',
+    date: '2026-12-29',
+    features: [],
+    items: [
+      ['New', 'Several PCs can be the hub of your mesh, for example Ubuntu and Windows on the same computer. When the hub is off, the next PC takes over after a moment, and your devices stay in the mesh. Every PC that can be the hub needs version 0.18.0.'],
+      ['New', 'Choose the order yourself: Mesh › Hub priority. Add another PC with a recovery file and “Use this PC as a hub too”.'],
+      ['Fixed', 'A hub PC that was off when it was removed from the mesh now notices it when it comes back.'],
+      ['New', 'On Windows you can use the phone as a webcam, share the mouse and keyboard with a phone, send sound in both directions and control the phone’s music.'],
+      ['New', 'On Windows you see the phone’s messages and calls and its quick settings, and connect it by wireless debugging. Phone mirroring and Android Desk work when scrcpy is installed.'],
+      ['New', 'On Windows you can send over Bluetooth, start a hotspot, and open your devices and Google Drive in Explorer.'],
+      ['Fixed', 'The Windows Start menu shows the app as Reefora Drop.'],
+    ],
+  },
   {
     version: '0.17.0',
     date: '2026-12-27',

@@ -266,6 +266,25 @@ impl Discovery {
         self.start();
     }
 
+    /// Makes every device here look at this one again: they take note of a peer only when its announce
+    /// changes, so one announce differs (as another device type), then the usual one follows.
+    pub async fn nudge(&self) {
+        let o = &self.0.o;
+        if !o.announce || !self.is_running() {
+            return;
+        }
+        let mut other = o.self_.clone();
+        other.device_type = if other.device_type == "headless" { "desktop" } else { "headless" }.into();
+        let dest = SocketAddrV4::new(o.group, o.port);
+        let senders: Vec<_> = self.interface_addrs().into_iter().filter_map(|a| send_socket(a).ok()).collect();
+        for packet in [other.to_json(), o.self_.to_json()] {
+            for s in &senders {
+                let _ = s.send_to(packet.as_bytes(), dest).await;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    }
+
     pub fn peers(&self) -> Vec<PeerInfo> {
         self.0.table.lock().unwrap().values().cloned().collect()
     }

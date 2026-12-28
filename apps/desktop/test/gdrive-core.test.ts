@@ -1,6 +1,6 @@
 // Google Drive in the Rust core (packages/core-rs/src/drive.rs), against a Drive server on this computer.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { engineKind } from '@meshdrop/core/src/engine-select.ts';
 import { coreAsync } from '@meshdrop/core/src/rust-engine.ts';
 import { GDriveManager, type GDriveTransfer } from '../src/main/gdrive.ts';
+import { cleanUp } from './clean-up.ts';
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const MB = 1024 * 1024;
@@ -103,7 +104,7 @@ describe.skipIf(engineKind() !== 'rust')('Google Drive in the core', () => {
     files.clear();
     sessions.clear();
     [log, faults, keep, sum, chunkDelay] = [[], [], Infinity, sha, 0];
-    return () => rmSync(dir, { recursive: true, force: true });
+    return () => cleanUp(dir);
   });
 
   const run = async (args: Record<string, unknown>) => {

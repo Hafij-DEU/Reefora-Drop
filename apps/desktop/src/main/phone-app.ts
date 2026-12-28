@@ -16,7 +16,7 @@ const ON_PC: readonly { key: string; name: string; url: string; ids: readonly st
 ];
 
 /** An installed app: its .desktop id, name and Exec line, and whether it is a web browser. */
-export interface InstalledApp { id: string; name: string; exec: string; browser: boolean }
+export interface InstalledApp { id: string; name: string; exec: string; browser: boolean; /** Windows: the browser's program. */ path?: string }
 
 /** Start an app by its .desktop id, with a page when `url` is there; without an id, the default browser opens `url`. */
 export type PcApp = { id: string; url?: string } | { url: string };

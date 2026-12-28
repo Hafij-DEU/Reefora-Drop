@@ -3,7 +3,7 @@
  * Only the hub holds it. The mesh id is spkiSha256 of its public half (see membership.ts).
  */
 import { createPrivateKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
-import { chmodSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomic } from '../trust.ts';
 import { MembershipError } from './membership.ts';
@@ -70,4 +70,9 @@ export async function saveRootKey(home: string, key: KeyObject): Promise<void> {
     throw new MembershipError('root key must be an EC P-256 private key');
   }
   writeFileAtomic(keyFile(home), key.export({ type: 'pkcs8', format: 'pem' }) as string, { noClobber: true });
+}
+
+/** This device left the mesh: it must not be able to sign for it any more. */
+export function forgetRootKey(home: string): void {
+  rmSync(keyFile(home), { force: true });
 }

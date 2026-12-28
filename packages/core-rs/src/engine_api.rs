@@ -460,7 +460,8 @@ pub async fn call(req: Value) -> Result<Value> {
         }
         "hubStatus" => e.hub_status(),
         "exportRecovery" => json!(e.export_recovery(str_arg(a, "passphrase")?)?),
-        "importRecovery" => e.import_recovery(str_arg(a, "text")?, str_arg(a, "passphrase")?)?,
+        "importRecovery" => e.import_recovery(str_arg(a, "text")?, str_arg(a, "passphrase")?, a.get("keepHub") == Some(&json!(true)))?,
+        "setHubOrder" => e.set_hub_order(&strings(a, "order"))?,
         _ => bail!("unknown engine method {m}"),
     })
 }

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanUp } from './clean-up.ts';
 import { GDriveManager, type GDriveTransfer } from '../src/main/gdrive.ts';
 
 let home: string;
@@ -63,7 +64,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  rmSync(home, { recursive: true, force: true });
+  cleanUp(home);
 });
 
 describe('Drive queue recovery', () => {

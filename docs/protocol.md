@@ -425,7 +425,8 @@ the enforcing side (inviter or hub) judges expiry, by its own clock.
   against it, and the list contains the device.
 
 `GET /mesh/v1/info` now includes `mv`, the device's list version (0 if it is not in a mesh).
-`GET /mesh/v1/membership` returns the signed list to trusted peers. Join error codes: `bad-proof`, `expired`,
+`GET /mesh/v1/membership` returns the signed list to trusted peers, and to a device that list revokes (the proof
+that it must leave). Join error codes: `bad-proof`, `expired`,
 `used`, `burned`, `unknown`, `refused`, `revoked`, `no-mesh`, `bad-request`.
 
 ### Revocation and propagation
@@ -444,6 +445,38 @@ fields): AES-256-GCM, key = scrypt(NFC(passphrase), salt, 32), AAD `utf8('meshdr
 code points after NFC, and verifies the membership against the file's own root key. On a fresh device the import
 makes it the hub: the old hub id is revoked, this device becomes the `hub` member, and the list is re-signed with
 a higher version.
+
+### Shared hubs (hub priority)
+
+Several PCs can hold the root key and take turns as the hub, for example Ubuntu and Windows on one dual-boot
+computer. The format of the list is unchanged, so devices without this feature follow along.
+
+- **Who leads now**: `hub.deviceId`, as before. **Priority**: the order of the hub PCs in `members`. It is signed
+  with the list and must be kept by every engine that signs one.
+- **Adding a PC** (`hub share-import <file>`, "Use this PC as a hub too"): imports a recovery file but keeps the
+  old hub as a plain member. The new PC comes last in the priority and signs the list as the hub.
+- **`<home>/hub/hubs.json`**: `{hubs: [ids known to hold the root key], own: [this PC's hub URLs]}`. A PC learns the
+  ids from the lists that name them as the hub, and from `lead: true` in a member's `auth`. It is a hint only: trust
+  comes from the root-signed list.
+- **Taking over**: a PC with the root key that is not the hub signs itself in as the hub (version + 1) after 15 s in
+  which the hub is away (no link to it, not on the LAN) and no better PC is on the LAN, or in which it comes before
+  the present hub. It then restarts its servers in the new role.
+- **Handing back**: the hub looks at the other hub PCs on the LAN every 5 s (`GET membership`). If one that comes
+  first is the hub in a list at least as new, it merges both lists with that PC as the hub and becomes a member.
+- **Merging**: members of either list, revocations of either (a revocation wins), version = max(both) + 1, the newer
+  list's order. A returning hub gets the newer list from the other PC or from any device that links to it.
+- **Revoking**: a hub adopting a list still revokes a hub id that does not keep it as a member (a restored mesh in
+  place of a lost hub). A hub PC that finds itself revoked by a hub it shares the mesh with leaves the mesh and
+  deletes its copy of the root key.
+- **URLs**: `hub.urls` holds the present hub's URLs first, then those of the other hub PCs, so a device away from
+  home finds whichever is on.
+- **Devices already here**: they fetch a newer list from a LAN peer only when that peer's announce changes, and at
+  most once a minute. A hub with members on the LAN that are not linked to it therefore sends one announce with
+  another `deviceType`, followed by the usual one, every 20 s (later every 5 min). A switch reaches them in about a
+  minute.
+- **Limits**: every hub PC must run a version with this feature; an older one revokes the other hub when it returns.
+  Files held for an offline device stay on the PC that was the hub, and are delivered when it is the hub again.
+  Only the Rust engine changes roles by itself; the TypeScript engine keeps the rules.
 
 ### Engine behaviour (M2)
 
@@ -472,7 +505,8 @@ a higher version.
   base64 of at most 8192 characters; `proof` at most 128 characters; `alias` 1–64 characters, no C0/DEL/C1
   controls. `hello` also carries `hv`, the hub's list version; a device whose list is at least that new adds
   `membership` (its signed list) to `auth`/`join`, and the hub adopts a root-verified list newer than its own:
-  members of both lists, revocations of both (a revocation wins), itself as hub, any other hub id revoked,
+  members of both lists, revocations of both (a revocation wins), itself as hub, any other hub id revoked
+  (unless it shares the mesh, see Shared hubs),
   version = max(both) + 1. `{t:'ping'}` is answered `{t:'pong'}`.
 - **Revocation proof**: `{t:'revoked', s}` carries the hub's current signed list. A device drops its mesh state
   only if `s` verifies against its anchor, is at least as new as its own list and does not list it; a bare or

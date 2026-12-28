@@ -152,7 +152,7 @@ describe('Inbox', () => {
     const m = manifest(sid, [{ path: 'a.txt', data: Buffer.from('x') }], ['empty']);
     const inbox = new Inbox(root);
     await inbox.begin(sid, m, 'SECRET-CTX');
-    expect(statSync(join(partialDir(root, sid), 'state.json')).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(join(partialDir(root, sid), 'state.json')).mode & 0o777).toBe(0o600);
     expect(await new Inbox(root).load(sid)).toEqual({ manifest: m, ctxExport: 'SECRET-CTX' });
   });
 
@@ -337,7 +337,7 @@ describe('Inbox', () => {
   it('never writes through a symlinked directory inside the inbox', async () => {
     const root = tmpRoot();
     const outside = tmpRoot();
-    symlinkSync(outside, join(root, 'link'));
+    symlinkSync(outside, join(root, 'link'), 'junction');
     const sid = newSessionId();
     const d = Buffer.from('evil');
     const inbox = new Inbox(root);
@@ -357,7 +357,7 @@ describe('Inbox', () => {
     const d = Buffer.from('evil');
     const inbox = new Inbox(root);
     await inbox.begin(sid, manifest(sid, [{ path: 'late/x.txt', data: d }], ['late/newdir']), 'c');
-    symlinkSync(outside, join(root, 'late'));
+    symlinkSync(outside, join(root, 'late'), 'junction');
     await inbox.writeChunk(sid, 0, 0, d);
     await expect(inbox.finalize(sid, 0)).rejects.toBeInstanceOf(UnsafePathError);
     await expect(inbox.finalizeDirs(sid)).rejects.toBeInstanceOf(UnsafePathError);
@@ -430,7 +430,7 @@ describe('Inbox', () => {
     expect(await reloaded.completed(sid)).toHaveLength(N);
     expect(await reloaded.finalize(sid, 1234)).toBe(join(root, 'd2/file-1234.txt'));
     expect(readFileSync(join(root, 'd2/file-1234.txt'), 'utf8')).toBe('content 1234');
-  }, 60_000);
+  }, 180_000); // Windows with Defender: about 20 ms a file
 
   it('the progress log is compacted once it is mostly dead records', async () => {
     const root = tmpRoot();
@@ -449,7 +449,7 @@ describe('Inbox', () => {
     expect(await new Inbox(root).have(sid)).toEqual({ 0: [0] });
     await inbox.writeChunk(sid, 1, 0, good);
     expect(await new Inbox(root).finalize(sid, 1)).toBe(join(root, 'f.txt'));
-  });
+  }, 30_000);
 
   it('a torn last progress line (crash mid-append) is ignored on load', async () => {
     const root = tmpRoot();
@@ -602,7 +602,7 @@ describe('Inbox', () => {
     await inbox.markFinished(sid, { from: 'f'.repeat(64), files: ['/x/a.txt'] });
     await inbox.drop(sid); // tombstone outlives the partial state
     expect(await new Inbox(root).finished(sid)).toEqual({ from: 'f'.repeat(64), files: ['/x/a.txt'] });
-    expect(statSync(join(root, '.meshdrop-partial', '.finished', sid + '.json')).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(join(root, '.meshdrop-partial', '.finished', sid + '.json')).mode & 0o777).toBe(0o600);
     expect(await inbox.load(sid)).toBeNull();
 
     const old = join(root, '.meshdrop-partial', '.finished', sid + '.json');

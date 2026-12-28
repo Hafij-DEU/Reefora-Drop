@@ -23,3 +23,9 @@ apps/desktop/native/helper/target/
 packages/core-rs/target/
 apps/desktop/build/core/
 apps/desktop/build/core-win/
+apps/desktop/native/win-helper/target/
+apps/desktop/native/win-camera/target/
+apps/desktop/build/helper-win/
+apps/desktop/build/second-screen-win/
+apps/desktop/build/camera-win/
+apps/desktop/build/android-desk-win/

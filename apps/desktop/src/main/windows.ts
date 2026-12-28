@@ -9,6 +9,8 @@ import { promisify } from 'node:util';
 import { writeFileAtomic } from '@meshdrop/core/src/trust.ts';
 import type { DeviceStatus } from '../shared/api.ts';
 import type { InputPrim, Platform } from './controller.ts';
+import type { InstalledApp } from './phone-app.ts';
+import { coreCall, rustCoreAvailable } from '@meshdrop/core/src/rust-engine.ts';
 
 const run = promisify(execFile);
 const READY_TIMEOUT_MS = 30_000; // PowerShell compiles the helper the first time
@@ -194,7 +196,19 @@ export function winRemotePlatform(opts: {
   };
 }
 
-/** Files copied in Explorer: the first one (Explorer's FileNameW clipboard format, UTF-16 with a NUL). */
+/** Files copied in Explorer: all of them from the Rust core, only the first without it. */
+export function clipboardFilesWin(fileNameW: () => Buffer): string[] {
+  if (rustCoreAvailable()) {
+    try {
+      return coreCall<string[]>('clipboardFiles', {});
+    } catch {
+      // an older core, or another program holds the clipboard
+    }
+  }
+  return parseFileNameW(fileNameW());
+}
+
+/** Without the core: the first copied file (Explorer's FileNameW clipboard format, UTF-16 with a NUL). */
 export function parseFileNameW(buf: Buffer): string[] {
   const p = buf.toString('utf16le').replace(/\0.*$/s, '');
   return p ? [p] : [];
@@ -243,4 +257,89 @@ export function savedShortcut(home: string): string | null {
 export function saveShortcut(home: string, binding: string | null): void {
   if (binding === null) rmSync(shortcutFile(home), { force: true });
   else writeFileAtomic(shortcutFile(home), binding + '\n');
+}
+
+// ---- installed apps, for a click on a phone's notification ----------------------------------------
+
+/** What `pcAppFor` calls an app made by a browser ("install this site as an app"): the start of its id → the browser. */
+const APP_MAKERS: Record<string, string> = { chrome: 'chrome.exe', msedge: 'msedge.exe', brave: 'brave.exe', vivaldi: 'vivaldi.exe' };
+const exeName = (path: string) => path.replace(/^"([^"]*)".*$/, '$1').split(/[\\/]/).pop()!.toLowerCase();
+
+/** The Start menu's apps (Store apps too) and the browsers, from LIST_APPS' JSON. A browser's id is its program. */
+export function parseWinApps(json: string): InstalledApp[] {
+  const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x : x ? [x] : []) as Record<string, unknown>[];
+  const text = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 400 && !/[\x00-\x1f"]/.test(x);
+  let data: { apps?: unknown; browsers?: unknown };
+  try {
+    data = JSON.parse(json) as typeof data;
+  } catch {
+    return [];
+  }
+  const browsers = new Map<string, InstalledApp>();
+  for (const { name, command } of list(data.browsers)) {
+    if (!text(name) || typeof command !== 'string') continue;
+    const path = /^"([^"]+)"/.exec(command)?.[1] ?? command.trim();
+    const exe = exeName(path);
+    // Internet Explorer is still listed, and opens Edge
+    if (!text(path) || !/^[a-z]:\\.+\.exe$/i.test(path) || exe === 'iexplore.exe') continue;
+    // settings keep this id: no "/" and not long, so the program's name and not its path
+    browsers.set(exe, { id: `browser:${exe}`, name, exec: exe, browser: true, path });
+  }
+  const apps: InstalledApp[] = [];
+  for (const { name, id } of list(data.apps)) {
+    if (!text(name) || !text(id)) continue;
+    const maker = /^([a-z]+)[^!]*_crx_/i.exec(id)?.[1]?.toLowerCase();
+    apps.push({ id, name, exec: (maker && APP_MAKERS[maker]) || id, browser: false });
+  }
+  return [...apps, ...browsers.values()];
+}
+
+const LIST_APPS = `[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$apps = @(Get-StartApps | ForEach-Object { @{ name = $_.Name; id = $_.AppID } })
+$browsers = @(foreach ($root in 'HKLM:\\SOFTWARE\\Clients\\StartMenuInternet', 'HKCU:\\SOFTWARE\\Clients\\StartMenuInternet') {
+  Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object {
+    $open = Get-Item "$($_.PSPath)\\shell\\open\\command" -ErrorAction SilentlyContinue
+    if ($open) { @{ name = [string]$_.GetValue(''); command = [string]$open.GetValue('') } }
+  }
+})
+ConvertTo-Json -Compress -Depth 3 @{ apps = $apps; browsers = $browsers }`;
+const APPS_FRESH_MS = 5 * 60_000;
+let winApps: { at: number; list: Promise<InstalledApp[]> } | undefined;
+
+/** The installed apps. Asking Windows takes some seconds, so the answer is kept for a while. */
+export function installedWinApps(): Promise<InstalledApp[]> {
+  if (!winApps || Date.now() - winApps.at > APPS_FRESH_MS) {
+    const list = powershell(LIST_APPS).then(parseWinApps);
+    winApps = { at: Date.now(), list };
+    list.catch(() => (winApps = undefined));
+  }
+  return winApps.list.catch(() => []);
+}
+
+/** Starts an app of `installedWinApps`: a browser with the page, everything else by its Start menu id. */
+export function startWinApp(app: InstalledApp, url: string | undefined, failed: () => void): void {
+  const child = app.browser && app.path
+    ? spawn(app.path, url ? [url] : [], { detached: true, stdio: 'ignore' })
+    : spawn(join(SYSTEM_ROOT, 'explorer.exe'), [`shell:AppsFolder\\${app.id}`], { detached: true, stdio: 'ignore' });
+  child.on('error', failed);
+  child.unref();
+}
+
+// ---- the network -----------------------------------------------------------------------------------
+
+/** "<cost type> <roaming> <mobile>" of the connection to the internet: metered, roaming or a mobile network. */
+export function parseCost(out: string): boolean {
+  const [cost = '', roaming, mobile] = out.trim().split(/\s+/);
+  return cost === 'Fixed' || cost === 'Variable' || roaming === 'True' || mobile === 'True';
+}
+
+/** Whether Windows' internet connection is metered (Settings › Network › Metered connection) or mobile. */
+export async function meteredWin(): Promise<boolean> {
+  try {
+    return parseCost(await powershell(`[void][Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]
+$p = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+if ($p) { $c = $p.GetConnectionCost(); "$($c.NetworkCostType) $($c.Roaming) $($p.IsWwanConnectionProfile)" }`, {}, 15_000));
+  } catch {
+    return false;
+  }
 }

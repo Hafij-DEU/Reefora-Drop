@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanUp } from './clean-up.ts';
 import { GDriveManager } from '../src/main/gdrive.ts';
 
 // the developer's answers to requests for Full Drive access
@@ -72,7 +73,7 @@ afterEach(() => {
   manager.stop?.();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  rmSync(home, { recursive: true, force: true });
+  cleanUp(home);
 });
 
 it('resolves with the new account once the callback arrives, and keeps the old account', async () => {

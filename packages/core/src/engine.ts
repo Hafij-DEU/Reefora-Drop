@@ -59,8 +59,9 @@ import { CompositeTrust, MembershipStore } from './mesh/members.ts';
 import { signList, type Member, type MembershipList, type SignedMembership } from './mesh/membership.ts';
 import { RelayStore, signRelays, type Relay, type RelayList } from './mesh/relays.ts';
 import { pullMembership } from './mesh/propagate.ts';
+import { forgetHubs, hubOrder, knownHubs, rememberHub, setOwnUrls } from './mesh/hubs.ts';
 import { exportRecovery as sealRecovery, importRecovery as openRecovery } from './mesh/recovery.ts';
-import { hasRootKey, loadOrCreateRootKey, saveRootKey } from './mesh/rootkey.ts';
+import { forgetRootKey, hasRootKey, loadOrCreateRootKey, saveRootKey } from './mesh/rootkey.ts';
 import { LanTransport, RelayTransport, type Transport } from './transfer/transport.ts';
 import { syncRound } from './sync/client.ts';
 import { ignored as syncIgnored } from './sync/ignore.ts';
@@ -162,6 +163,17 @@ export interface HubStatus {
   linkedTo?: 'main' | 'relay' | null;
   /** This device runs a relay hub for the mesh (named so by the main hub). */
   relayHub?: boolean;
+  /** On a PC that can be the hub: all that can, the first choice first (mesh/hubs.ts). */
+  hubs?: HubView[];
+}
+
+export interface HubView {
+  deviceId: string;
+  alias: string;
+  self: boolean;
+  /** The one that is the hub now. */
+  active: boolean;
+  online: boolean;
 }
 
 /** A relay hub as the main hub lists it (M9). */
@@ -247,6 +259,9 @@ export interface EngineOptions {
   hubBackoffMs?: number[];
   /** On a relay hub, how often to try the main hub again (default 5 min). */
   hubFailbackMs?: number;
+  /** Shared hubs (Rust engine): how often to look at the others, and how long the hub must be away. */
+  hubCheckMs?: number;
+  hubTakeoverMs?: number;
   /** On the main hub, how often to fetch what relay hubs held for this device (default 10 min). */
   hubDrainMs?: number;
   /** LocalSend v2 interop (HTTPS port default 53317, multicast 224.0.0.167:53317); false: off. Only with serve. */
@@ -737,7 +752,7 @@ export class Engine extends EventEmitter {
     const { sync: _noSync, ...localOpts } = this.receiverOptions();
     const localHandler = createMeshHandler(localOpts);
     const local = (q: Parameters<typeof localHandler.handle>[0]) => localHandler.handle(q);
-    if (server && this.rootKey && this.mesh) {
+    if (server && this.rootKey && this.mesh?.list().hub.deviceId === this.identity.deviceId) {
       const hopts = this.opts.hub ?? {};
       const heldOpts: { quotaBytes?: number; ttlMs?: number } = {};
       if (hopts.heldQuotaBytes !== undefined) heldOpts.quotaBytes = hopts.heldQuotaBytes;
@@ -749,6 +764,7 @@ export class Engine extends EventEmitter {
         hubLan: () => this.lanAddrs(port),
         ingressHttp: this.ingressHandler(),
       });
+      hub.on('left', () => void this.leaveMesh());
       hub.attach(server);
       try {
         ingressPort = await hub.listenIngress(hopts.ingressPort ?? DEFAULT_INGRESS_PORT);
@@ -1868,6 +1884,12 @@ export class Engine extends EventEmitter {
     await client?.stop();
     this.mesh = null;
     rmSync(join(this.home, 'mesh'), { recursive: true, force: true });
+    if (this.rootKey) {
+      this.rootKey = null;
+      forgetRootKey(this.home);
+      forgetHubs(this.home);
+      await this.running?.hub?.close();
+    }
     this.emitEvent({ source: 'mesh', type: 'revoked' });
   }
 
@@ -2879,7 +2901,29 @@ export class Engine extends EventEmitter {
       urls: [...list.hub.urls],
       linkedTo: isHub ? 'main' : this.running?.client?.linkedHub == null ? null : this.running.client.linkedHub === list.hub.deviceId ? 'main' : 'relay',
       relayHub: this.running?.relayHub != null,
+      hubs: this.hubsView(list),
     };
+  }
+
+  private hubsView(list: MembershipList): HubView[] {
+    if (!this.rootKey) return [];
+    const me = this.identity.deviceId;
+    const dir = this.running?.hub?.directory() ?? [];
+    return hubOrder(list, me, knownHubs(this.home)).map((id) => ({
+      deviceId: id,
+      alias: list.members.find((m) => m.deviceId === id)?.alias ?? id.slice(0, 8),
+      self: id === me,
+      active: id === list.hub.deviceId,
+      online: id === me || this.running?.discovery.peers().some((p) => p.deviceId === id) === true || dir.some((d) => d.deviceId === id && d.online),
+    }));
+  }
+
+  /** On the PC that is the hub now: who comes first, second… when several can be the hub. */
+  async setHubOrder(order: string[]): Promise<SignedMembership> {
+    const hub = this.requireHub();
+    const cur = hubOrder(this.mesh!.list(), this.identity.deviceId, knownHubs(this.home));
+    if ([...cur].sort().join() !== [...order].sort().join()) throw new Error('The list of hubs changed meanwhile: look at it again.');
+    return hub.setHubOrder(order);
   }
 
   /** Hub only: the root key and current list, encrypted with `passphrase` (see mesh/recovery.ts). */
@@ -2891,25 +2935,38 @@ export class Engine extends EventEmitter {
   /**
    * Restores a mesh on a fresh home: this device becomes the hub, the old hub is revoked, and the
    * list is re-signed with a higher version. Call before start().
+   * `keepHub`: the old hub stays. Both can be the hub from now on, the old one first (mesh/hubs.ts).
    */
-  async importRecovery(text: string, passphrase: string): Promise<SignedMembership> {
+  async importRecovery(text: string, passphrase: string, keepHub = false): Promise<SignedMembership> {
     if (this.running) throw new Error('recovery: stop the engine first');
     if (this.mesh || (await hasRootKey(this.home))) throw new Error('recovery: this device is already in a mesh');
     const { rootKey, membership } = openRecovery(text, passphrase);
     const old = membership.list;
     const me = this.identity.deviceId;
     const now = Date.now();
+    if (keepHub && old.revoked.some((r) => r.deviceId === me)) throw new Error('recovery: this PC was removed from that mesh');
     const revoked = old.hub.deviceId !== me && !old.revoked.some((x) => x.deviceId === old.hub.deviceId)
       ? [...old.revoked, { deviceId: old.hub.deviceId, revokedAt: now }]
       : old.revoked.filter((x) => x.deviceId !== me);
-    const list: MembershipList = {
+    const self: Member = { deviceId: me, alias: this.alias, publicKeyPem: this.identity.publicKey.export({ type: 'spki', format: 'pem' }) as string, role: 'hub', addedAt: now };
+    if (keepHub) {
+      setOwnUrls(this.home, []);
+      rememberHub(this.home, old.hub.deviceId);
+    }
+    const list: MembershipList = keepHub ? {
+      ...old,
+      version: old.version + 1,
+      issuedAt: now,
+      hub: { deviceId: me, urls: [...old.hub.urls] },
+      members: [...old.members.filter((m) => m.deviceId !== me).map((m) => ({ ...m, role: 'member' as const })), self],
+    } : {
       ...old,
       version: old.version + 1,
       issuedAt: now,
       hub: { deviceId: me, urls: [...old.hub.urls] },
       members: [
         ...old.members.filter((m) => m.deviceId !== old.hub.deviceId && m.deviceId !== me),
-        { deviceId: me, alias: this.alias, publicKeyPem: this.identity.publicKey.export({ type: 'spki', format: 'pem' }) as string, role: 'hub', addedAt: now },
+        self,
       ],
       revoked,
     };

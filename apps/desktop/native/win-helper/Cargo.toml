@@ -1,0 +1,81 @@
+[package]
+name = "reefora-drop-win-helper"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Reefora Drop's Windows desktop helper: shared mouse and keyboard, sound, and the phone's player in the media controls"
+
+[[bin]]
+name = "reefora-drop-helper"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# the phone's camera pictures (camera_frame.rs, shared with the Linux helper)
+rayon = "1"
+zune-jpeg = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dependencies.windows]
+version = "0.62"
+features = [
+  "Devices_Enumeration",
+  "Devices_WiFiDirect",
+  "Foundation",
+  "Foundation_Collections",
+  "Media",
+  "Media_Audio",
+  "Media_Control",
+  "Media_Playback",
+  "Networking_Connectivity",
+  "Networking_NetworkOperators",
+  "Security_Credentials",
+  "Security_Cryptography",
+  "Storage",
+  "Storage_Provider",
+  "Storage_Search",
+  "Storage_Streams",
+  "Win32_Devices_Bluetooth",
+  "Win32_Devices_FunctionDiscovery",
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_KernelStreaming",
+  "Win32_Media_MediaFoundation",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_NetworkManagement_WiFi",
+  "Win32_Networking_WinSock",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Security_ExtensibleAuthenticationProtocol",
+  "Win32_Storage_CloudFilters",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Console",
+  "Win32_System_CorrelationVector",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_IO",
+  "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Ole",
+  "Win32_System_Pipes",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_SystemInformation",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+strip = true
+lto = "thin"
+panic = "abort"

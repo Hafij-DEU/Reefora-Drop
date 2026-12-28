@@ -49,7 +49,7 @@ const holdDir = (): string => join(app.getPath('userData'), 'awake-hold');
 const holdFile = (serial: string): string => join(holdDir(), `${serial.replace(/[^\w]/g, '_')}.json`);
 
 async function sh(serial: string, args: string[], timeout = 5000): Promise<string> {
-  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', ...args], { timeout });
+  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', ...args], { windowsHide: true, timeout });
   return stdout.trim();
 }
 
@@ -109,6 +109,7 @@ function panelOff(serial: string, entry: Held): void {
   if (!entry.engine) return;
   const child = spawn(entry.engine.bin, ['-s', serial, '--no-window', '--no-video', '--no-audio', '--turn-screen-off'], {
     stdio: 'ignore',
+    windowsHide: true,
     env: entry.engine.env,
   });
   child.once('error', () => undefined);

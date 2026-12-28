@@ -31,6 +31,7 @@ pub mod hpke;
 pub mod held;
 pub mod hub_client;
 pub mod hub_server;
+pub mod hubs;
 pub mod identity;
 pub mod localsend;
 pub mod inbox;
@@ -63,6 +64,8 @@ pub mod tls;
 pub mod trust;
 pub mod uploads;
 pub mod watch;
+#[cfg(windows)]
+pub mod winclip;
 pub mod x509;
 
 use anyhow::{bail, Context, Result};
@@ -1039,6 +1042,8 @@ pub fn dispatch(req: &Value) -> Result<Value> {
         "app" => runtime().block_on(appcore::call(req))?,
         #[cfg(feature = "node")]
         "driveQueue" => drive_queue::call(req)?,
+        #[cfg(windows)]
+        "clipboardFiles" => json!(winclip::files()?),
         // The PC's mouse and keyboard on a phone
         #[cfg(all(feature = "node", unix))]
         "kvm" => kvm::call(req)?,

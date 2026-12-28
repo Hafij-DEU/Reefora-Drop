@@ -350,7 +350,14 @@ pub async fn pull_membership(id: &Identity, store: &MembershipStore, device_id: 
     if mv <= store.version() {
         return Ok("same");
     }
-    let res = get("/mesh/v1/membership").await?;
-    let Some(j) = res.json().ok().flatten().filter(|_| res.status == 200) else { return Ok("none") };
+    let Some(j) = fetch_membership(id, device_id, host, port).await? else { return Ok("none") };
     Ok(store.accept(&canonical::parse(&j.to_string())?)?.as_str())
+}
+
+/// A peer's signed list as it is (not verified): what a PC that can be the hub weighs before taking it.
+pub async fn fetch_membership(id: &Identity, device_id: &str, host: &str, port: u16) -> Result<Option<Value>> {
+    let timeout = Duration::from_millis(5000);
+    let conn = tls::connect_pinned(host, port, tls::client_config(id)?, device_id, timeout).await?;
+    let res = tls::pinned_request(conn, "GET", "/mesh/v1/membership", Bytes::new(), &[], timeout).await?;
+    Ok(res.json().ok().flatten().filter(|_| res.status == 200))
 }

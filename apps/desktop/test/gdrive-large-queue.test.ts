@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { cleanUp } from './clean-up.ts';
 import { GDriveManager, type GDriveTransfer } from '../src/main/gdrive.ts';
 
 it('updates one transfer in a 61,493-file legacy queue without rewriting the legacy file or losing history', () => {
@@ -32,7 +33,7 @@ it('updates one transfer in a 61,493-file legacy queue without rewriting the leg
     expect(reopened.transfers[1]).toMatchObject({ id: '1', verifiedHash: 'receipt' });
     expect(reopened.totalFreedBytes).toBe(100);
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    cleanUp(home);
   }
 });
 
@@ -70,7 +71,7 @@ it('checks the existing Drive folder and requests confirmation without queuing m
     expect(result.queued).toBe(0);
     expect(drive.getPublicState().transfers).toEqual([]);
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    cleanUp(home);
   }
 });
 
@@ -94,7 +95,7 @@ it('skips a selected file already available in Drive and queues same-name files 
     expect(drive.getPublicState().transfers.map((t) => t.fileName)).toEqual(['changed.txt']);
     expect(readFileSync(same, 'utf8')).toBe('abc');
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    cleanUp(home);
   }
 });
 
@@ -129,6 +130,6 @@ it('reports an existing Live Sync file as already available and keeps its local 
     expect(drive.getPublicState().transfers).toEqual([]);
   } finally {
     drive.stop();
-    rmSync(home, { recursive: true, force: true });
+    cleanUp(home);
   }
 });

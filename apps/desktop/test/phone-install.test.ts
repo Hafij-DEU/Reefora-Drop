@@ -27,6 +27,7 @@ describe('the Android app from the PC', () => {
     vi.unstubAllGlobals();
     rmSync(dir, { recursive: true, force: true });
   });
+  // The fake adb is a shell script: the tests that start it are skipped on Windows.
   /** A plugged-in phone with the app, one that has not said yes, and one by Wi-Fi without the app. */
   function fake() {
     writeFileSync(adb, `#!/bin/sh
@@ -48,7 +49,7 @@ esac
     expect(page.version).toBeUndefined();
   });
 
-  it('lists the phones and what is on them', async () => {
+  it.skipIf(process.platform === 'win32')('lists the phones and what is on them', async () => {
     expect(await androidPhones(adb)).toEqual([
       { serial: 'AAA', model: 'Redmi Pad', state: 'device', wifi: false, version: '1.1.0' },
       { serial: '192.168.1.5:41000', model: 'Pixel 8', state: 'device', wifi: true },
@@ -56,7 +57,7 @@ esac
     ]);
   });
 
-  it('installs the checked APK on the chosen phone only, and opens it', async () => {
+  it.skipIf(process.platform === 'win32')('installs the checked APK on the chosen phone only, and opens it', async () => {
     const percents: number[] = [];
     await androidInstall('192.168.1.5:41000', (p) => percents.push(p), adb);
     expect(readFileSync(join(dir, 'got'), 'utf8')).toBe('the apk');
@@ -67,7 +68,7 @@ esac
     expect(left).toContain(TEMP);
   });
 
-  it('never installs a wrong download, or on a phone that is not ready', async () => {
+  it.skipIf(process.platform === 'win32')('never installs a wrong download, or on a phone that is not ready', async () => {
     serve('a'.repeat(64));
     await expect(androidInstall('AAA', () => undefined, adb)).rejects.toThrow('checksum');
     await expect(androidInstall('BBB', () => undefined, adb)).rejects.toThrow('not connected');
@@ -75,7 +76,7 @@ esac
     expect(log()).not.toMatch(/install/);
   });
 
-  it('says why the phone refused', async () => {
+  it.skipIf(process.platform === 'win32')('says why the phone refused', async () => {
     says = 'Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]';
     fake();
     await expect(androidInstall('AAA', () => undefined, adb)).rejects.toThrow('Install via USB');

@@ -228,7 +228,7 @@ pub fn build_csr(domain: &str, spki: &[u8], key: &EcdsaKeyPair) -> Result<Vec<u8
 }
 
 /// Seconds since the epoch of a UTCTime (0x17) or GeneralizedTime (0x18) value.
-fn der_time(tag: u8, v: &[u8]) -> Result<i64> {
+pub(crate) fn der_time(tag: u8, v: &[u8]) -> Result<i64> {
     let s = std::str::from_utf8(v)?;
     let s = s.strip_suffix('Z').ok_or_else(|| anyhow!("DER: time not in UTC"))?;
     let (y, rest) = match tag {

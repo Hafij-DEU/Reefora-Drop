@@ -37,7 +37,8 @@ describe('kvm geometry', () => {
 });
 
 describe('adb parsing', () => {
-  it('finds the phone on a USB cable by its Wi-Fi address', async () => {
+  // the fake adb is a shell script
+  it.skipIf(process.platform === 'win32')('finds the phone on a USB cable by its Wi-Fi address', async () => {
     const bin = join(mkdtempSync(join(tmpdir(), 'adb-')), 'adb');
     writeFileSync(
       bin,
@@ -295,7 +296,8 @@ describe.each(engines)('Kvm (%s)', (engine) => {
     kvm.dispose();
   });
 
-  it('drives a real mouse and keyboard over adb, and comes home when adb goes away', async () => {
+  // the fake adb is a shell script
+  it.skipIf(process.platform === 'win32')('drives a real mouse and keyboard over adb, and comes home when adb goes away', async () => {
     const h = fakeHelper();
     const phone = await fakePhone();
     const d = folder();
@@ -366,7 +368,8 @@ esac
     phone.sock.close();
   });
 
-  it('pairs a phone that scanned the QR code', async () => {
+  // the fake adb is a shell script
+  it.skipIf(process.platform === 'win32')('pairs a phone that scanned the QR code', async () => {
     const h = fakeHelper();
     const d = folder();
     const adb = join(d, 'adb');
@@ -396,7 +399,8 @@ esac
     kvm.dispose();
   });
 
-  it('pairs by QR code when adb itself cannot find phones', async () => {
+  // the fake adb is a shell script
+  it.skipIf(process.platform === 'win32')('pairs by QR code when adb itself cannot find phones', async () => {
     const h = fakeHelper();
     const d = folder();
     const [adb, find] = [join(d, 'adb'), join(d, 'find')];

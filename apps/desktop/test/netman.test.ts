@@ -127,7 +127,8 @@ describe('M14 netman', () => {
     g.stop();
   });
 
-  it('NetMan: hosts on the Wi-Fi device, joins with the password in a file, stops both', async () => {
+  // NetworkManager
+  it.skipIf(process.platform === 'win32')('NetMan: hosts on the Wi-Fi device, joins with the password in a file, stops both', async () => {
     let seenFile = '';
     let fileText = '';
     const calls: string[][] = [];

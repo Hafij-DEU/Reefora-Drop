@@ -276,6 +276,8 @@ export interface AppState {
     linkedTo?: 'main' | 'relay' | null;
     /** This device runs a relay hub. */
     relayHub?: boolean;
+    /** On a PC that can be the hub: all that can, the first choice first. */
+    hubs?: { deviceId: string; alias: string; self: boolean; active: boolean; online: boolean }[];
   };
   /** Relay hubs of the mesh (M9): devices fail over to them while the main hub is off. */
   relays?: { deviceId: string; alias: string; urls: string[] }[];
@@ -343,6 +345,8 @@ export interface AppState {
   }[];
   /** Desktop: why the Phone webcam / Phone microphone switch is on but nothing runs (a message to show). */
   feedError?: { webcam?: string; phoneMic?: string };
+  /** What call apps call the phone's microphone on this PC, where it is not "Reefora Drop microphone" (Windows). */
+  micName?: string;
   /** M14: this PC searches for Bluetooth devices while a stream goes over the Bluetooth link, which breaks it up. */
   btScanning?: boolean;
   /** M13 handoff: the PC's browser extension is connected, and the page it last saw. */
@@ -474,6 +478,8 @@ export interface SecondScreenStatus {
   pairing?: { id: string; name: string; address: string };
   connected?: string;
   error?: string;
+  /** Windows without a virtual display driver: the tablet can show this PC's screen, not be an extra one. */
+  mirrorOnly?: boolean;
 }
 
 export interface SecondScreenHost {
@@ -876,7 +882,10 @@ export interface DesktopApi {
   join(uri: string): Promise<'member' | 'provisional' | 'paired'>;
   revoke(deviceId: string): Promise<void>;
   exportRecovery(path: string, passphrase: string): Promise<void>;
-  importRecovery(path: string, passphrase: string): Promise<void>;
+  /** `keepHub`: this PC becomes one more hub beside the old one (which comes first), instead of replacing it. */
+  importRecovery(path: string, passphrase: string, keepHub?: boolean): Promise<void>;
+  /** The PC that is the hub now: who comes first, second… of those that can be. */
+  setHubOrder(order: string[]): Promise<void>;
   setSettings(patch: Partial<Settings>): Promise<Settings>;
   /** Linux: what the `phoneBrowsers` setting can choose from. */
   phoneApps?(): Promise<PhoneAppsView>;
@@ -1062,6 +1071,8 @@ export interface KvmSettings {
 }
 
 export interface KvmView {
+  /** false: only the adb phones; this PC cannot share its mouse and keyboard (Windows). */
+  capture?: boolean;
   /** The helper reads the mouse and keyboard. */
   running: boolean;
   error?: string;

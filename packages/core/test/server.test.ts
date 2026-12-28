@@ -301,8 +301,9 @@ describe('receiver API', () => {
     const { offer } = mkOffer(mk(sid, [{ path: 'o.txt', data }]));
     await call(h, B, 'POST', 'offer', offer);
     const big = Buffer.alloc(CHUNK_SIZE + 17);
-    const r = await putChunk(h, sid, 0, 0, big);
-    expect(r.status).toBe(413);
+    const r = await putChunk(h, sid, 0, 0, big).then((x) => x.status, () => 'reset');
+    // Windows drops an answer that is still unread when the connection closes on data nobody read
+    expect(process.platform === 'win32' ? [413, 'reset'] : [413]).toContain(r);
 
     // exactly the cap is read (and then fails to decrypt, not 413)
     expect((await putChunk(h, sid, 0, 0, Buffer.alloc(CHUNK_SIZE + 16))).status).toBe(422);

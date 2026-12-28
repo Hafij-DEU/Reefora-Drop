@@ -160,11 +160,11 @@ export class Adb {
     const list = of(await this.#adb(['mdns', 'services'], 8000).catch(() => ''));
     const [find, ...args] = this.find;
     if (list.length > 0 || !find) return list;
-    return of(await run(find, [...args, kind, ...(name ? [name] : [])], { timeout: 12_000 }).then((r) => `${r.stdout}`, () => ''));
+    return of(await run(find, [...args, kind, ...(name ? [name] : [])], { windowsHide: true, timeout: 12_000 }).then((r) => `${r.stdout}`, () => ''));
   }
 
   async #adb(args: string[], timeout = 15_000): Promise<string> {
-    const r = await run(this.bin, args, { timeout, maxBuffer: 1 << 20 });
+    const r = await run(this.bin, args, { windowsHide: true, timeout, maxBuffer: 1 << 20 });
     return `${r.stdout}`;
   }
 
@@ -277,7 +277,7 @@ export class Injector {
 
   static start(bin: string, serial: string): Promise<Injector> {
     const cmd = `CLASSPATH=$(pm path ${PACKAGE} | head -n1 | cut -d: -f2) exec app_process / ${PACKAGE}.KvmInjector`;
-    const p = spawn(bin, ['-s', serial, 'shell', cmd], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(bin, ['-s', serial, 'shell', cmd], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     return new Promise((resolve, reject) => {
       let buf = '';
       let err = '';

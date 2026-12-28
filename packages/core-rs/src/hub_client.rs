@@ -200,6 +200,8 @@ pub struct HubOptions {
     pub failback: Duration,
     /// On the main hub, how often to fetch what relay hubs held for this device.
     pub drain: Duration,
+    /// This device holds the root key too: it tells the hub (hubs.rs).
+    pub lead: bool,
     /// Link events as JSON: online, offline, membership, revoked, refused, directory, relays,
     /// invite-used, held-delivered, held-failed, control.
     pub on_event: Box<dyn Fn(Value) + Send + Sync>,
@@ -207,7 +209,7 @@ pub struct HubOptions {
 
 impl HubOptions {
     pub fn new(id: Arc<Identity>, members: Arc<MembershipStore>, handler: Handler, on_event: Box<dyn Fn(Value) + Send + Sync>) -> HubOptions {
-        HubOptions { id, members, handler, lan_addrs: Box::new(Vec::new), hub_lan: None, backoff_ms: DEFAULT_BACKOFF_MS.to_vec(), ping: DEFAULT_PING, answer_cache: ANSWER_CACHE_MAX, relays: None, failback: DEFAULT_FAILBACK, drain: DEFAULT_DRAIN, on_event }
+        HubOptions { id, members, handler, lan_addrs: Box::new(Vec::new), hub_lan: None, backoff_ms: DEFAULT_BACKOFF_MS.to_vec(), ping: DEFAULT_PING, answer_cache: ANSWER_CACHE_MAX, relays: None, failback: DEFAULT_FAILBACK, drain: DEFAULT_DRAIN, lead: false, on_event }
     }
 }
 
@@ -437,6 +439,9 @@ impl HubClient {
         let sig = canonical::sign_domain(HUB_AUTH_DOMAIN, format!("{hello_hub}\0{}\0{nonce}", id.device_id).as_bytes(), &id.key)?;
         let lan: Vec<Value> = (self.0.o.lan_addrs)().iter().map(|a| json!({ "host": a.host, "port": a.port })).collect();
         let mut auth = json!({ "t": "auth", "deviceId": id.device_id, "cert": base64::engine::general_purpose::STANDARD.encode(&id.cert_der), "nonce": my_nonce, "sig": sig, "lan": lan, "mv": members.version() });
+        if self.0.o.lead {
+            auth["lead"] = json!(true);
+        }
         // our list is at least as new as the hub's: hand it over (a recovered hub adopts it)
         if hello.get("hv").and_then(Value::as_f64).is_some_and(|hv| members.version() >= hv) {
             auth["membership"] = members.current_json();

@@ -4,10 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { isIPv4 } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { useAdb } from './adb-path.ts';
 
 const SERVICE = '_adb-tls-connect._tcp';
 const GUID = /^adb-[A-Za-z0-9-]{1,59}$/;
 const RETRY_MS = 2_000;
+/** Windows: Google's own adb reconnects most phones by itself, and starting programs costs more there. */
+const POLL_MS = process.platform === 'win32' ? 10_000 : RETRY_MS;
 
 interface WirelessAnnouncement {
   name: string;
@@ -142,7 +145,7 @@ export async function runWirelessAdbReconnect(ops: ReconnectOps, signal: AbortSi
 
 function run(bin: string, args: string[], signal: AbortSignal, input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(bin, args, { timeout: 6_000, maxBuffer: 1024 * 1024, signal }, (error, stdout) => {
+    const child = execFile(bin, args, { windowsHide: true, timeout: 6_000, maxBuffer: 1024 * 1024, signal }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout);
     });
@@ -165,7 +168,7 @@ function parseAvahiOutput(output: string): WirelessAnnouncement[] {
 async function discover(script: string, paired: ReadonlySet<string>, signal: AbortSignal, helper?: string): Promise<WirelessAnnouncement[]> {
   // the Rust helper (meshdrop-helper adb-discovery) replaced the Python script; the script stays as a fallback
   const [bin, args] = helper && existsSync(helper) ? [helper, ['adb-discovery']] : ['/usr/bin/python3', [script]];
-  const fromAvahi = await run(bin, args, signal, JSON.stringify([...paired]))
+  const fromAvahi = process.platform === 'win32' ? [] : await run(bin, args, signal, JSON.stringify([...paired]))
     .then(parseAvahiOutput).catch(() => []);
   if (fromAvahi.length || signal.aborted) return fromAvahi;
   const out = await run('adb', ['mdns', 'services'], signal);
@@ -177,9 +180,9 @@ async function discover(script: string, paired: ReadonlySet<string>, signal: Abo
   });
 }
 
-/** Linux fallback for paired devices whose current port is missing from ADB's own discovery. */
+/** For paired devices whose current port is missing from ADB's own discovery. */
 export function startWirelessAdbReconnect(discoveryScript: string, onConnected: () => void, helper?: string): () => void {
-  if (process.platform !== 'linux') return () => {};
+  if (process.platform !== 'linux' && process.platform !== 'win32') return () => {};
   // the whole loop in Rust (meshdrop-helper wifi-adb): it prints "changed"; the code below is the fallback
   if (helper && existsSync(helper)) {
     let stopped = false;
@@ -221,7 +224,12 @@ export function startWirelessAdbReconnect(discoveryScript: string, onConnected: 
   };
   const watchAdb = () => {
     if (signal.aborted) return;
-    tracker = spawn('adb', ['track-devices', '-l'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    if (!useAdb()) {
+      // not installed yet: look again later
+      trackerRetry = setTimeout(watchAdb, 30_000).unref();
+      return;
+    }
+    tracker = spawn('adb', ['track-devices', '-l'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     tracker.stdout?.on('data', notify);
     tracker.on('error', () => {});
     tracker.once('close', () => {
@@ -248,7 +256,7 @@ export function startWirelessAdbReconnect(discoveryScript: string, onConnected: 
     // No overlapping checks. A missing network or ADB service gets retried on the next poll.
     const connected = await runWirelessAdbReconnect(ops, signal).catch(() => false);
     if (connected) notify();
-    if (!signal.aborted) timer = setTimeout(() => void poll(), RETRY_MS).unref();
+    if (!signal.aborted) timer = setTimeout(() => void poll(), POLL_MS).unref();
   };
   void poll();
   return () => {

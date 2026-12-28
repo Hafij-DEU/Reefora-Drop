@@ -36,7 +36,7 @@ import { opusChannels, opusDecoder, opusEncoder, opusLiveBytes, opusType, opusUd
 import { t } from './i18n.ts';
 import { coreFs, type CoreFs, freeLocalName, fsCall, fsDownload, fsReply, fsUpload, homeRoots, type FsSend } from './fsshare.ts';
 import { type CoreDav, DAV_PORT, FsDav } from './fsdav.ts';
-import { HOTSPOT_HOST_IP, validHotspot, wifiQr, type NetMan } from './netman.ts';
+import { HOSTING_LEAVES, HOTSPOT_HOST_IP, validHotspot, wifiQr, type NetMan } from './netman.ts';
 
 export type ClipImage = { key: string; png: () => Buffer | Promise<Buffer> };
 
@@ -96,12 +96,18 @@ export interface Platform {
   cameraSink?(name: string, look?: CameraLook): MediaPipe;
   /** M10b: a virtual microphone fed with s16le 48 kHz mono, until stop(). */
   micSink?(name: string): MediaPipe;
+  /** Why a phone's camera or microphone cannot be used on this PC now (a text to translate), or null. */
+  mediaMissing?(kind: 'camera' | 'mic'): Promise<string | null>;
+  /** What call apps call the phone's microphone here, where it is not "Reefora Drop microphone". */
+  micName?(): string | undefined;
   /** Another device's sound (s16le 48 kHz stereo) out of this PC's speakers, until stop(). */
   speakerSink?(name: string): MediaPipe;
   /** Ends helpers the platform started (remote-input helper, laser window): called by stop(). */
   dispose?(): void;
   /** Shared keyboard and mouse: the capture helper (build/meshdrop-evdev.py); absent: not here. */
   kvmCaptureScript?: string;
+  /** Lists and pairs the adb phones also without a capture helper (Windows). */
+  adbPhones?: boolean;
   /** The Rust capture helper (meshdrop-helper kvm-capture), which replaced the Python script; the script stays as a fallback. */
   kvmCaptureHelper?: string;
   /** MeshDrop's Rust desktop helper (meshdrop-helper): serves parts of the backend; absent: the TypeScript code. */
@@ -270,8 +276,10 @@ async function measure(items: SendItemInput[]): Promise<{ files: number; bytes: 
 
 /** Files that would run as a program when opened (by name, or by the executable bit). */
 const RUNNABLE_EXT = /\.(desktop|sh|bash|zsh|run|bin|appimage|deb|rpm|snap|flatpak|exe|msi|bat|cmd|com|scr|ps1|vbs|js|jar|py|pl|rb|apk|lnk)$/i;
+/** What Windows would also start, install, import or mount on a double click (the same list as in appcore.rs). */
+const RUNNABLE_WIN = /\.(pif|hta|vbe|jse|wsf|wsh|wsc|msc|cpl|reg|msp|mst|msix|msixbundle|appx|appxbundle|appinstaller|application|appref-ms|url|website|scf|inf|psm1|psd1|ps1xml|psc1|cdxml|chm|hlp|gadget|diagcab|settingcontent-ms|library-ms|search-ms|theme|themepack|pyw|pyz|jnlp|iso|img|vhd|vhdx|xll|rdp)$/i;
 function runnable(p: string): boolean {
-  if (RUNNABLE_EXT.test(p)) return true;
+  if (RUNNABLE_EXT.test(p) || (process.platform === 'win32' && RUNNABLE_WIN.test(p))) return true;
   try {
     return (statSync(p).mode & 0o111) !== 0;
   } catch {
@@ -417,27 +425,35 @@ export class AppController extends EventEmitter {
     this.#kvm?.restart();
   }
 
+  /** This PC's mouse and keyboard can go to a phone (else `kvm` only lists and pairs the adb phones). */
+  #captures = false;
+
   async start(): Promise<void> {
     this.#stopped = false;
     await this.#boot();
     const script = this.#platform.kvmCaptureScript;
-    if (script && !this.#kvm) {
+    if ((script || this.#platform.adbPhones) && !this.#kvm) {
       const native = this.#platform.kvmCaptureHelper;
-      const helper = native && existsSync(native) ? [native, 'kvm-capture'] : ['python3', script];
-      const find = native && existsSync(native) ? [native, 'adb-mdns'] : [];
+      const hasNative = !!native && existsSync(native);
+      const helper = hasNative ? [native, 'kvm-capture'] : ['python3', script ?? ''];
+      // Windows' adb finds phones on the network by itself
+      const find = script && hasNative ? [native, 'adb-mdns'] : [];
+      this.#captures = !!script || hasNative;
       const deps = {
-        settings: () => this.#settings.get().kvm,
+        // without a capture helper there is nothing to start, whatever the settings say
+        settings: () => (this.#captures ? this.#settings.get().kvm : { ...this.#settings.get().kvm, on: false }),
         appSend: (id: string, msg: Record<string, unknown>) => this.#e.appSend(id, msg, 5000),
         lanHost: (id: string) => this.#e.lanHost(id),
         changed: () => this.#changed(),
       };
       // with the Rust engine, sharing runs in its core too
-      this.#kvm = 'openLane' in this.#e
+      this.#kvm = script && 'openLane' in this.#e
         ? new CoreKvm({ ...deps, helper, find, check: true })
         : new Kvm({
           ...deps,
-          spawnCapture: () => spawnChild(helper[0]!, helper.slice(1), { stdio: ['pipe', 'pipe', 'ignore'] }),
-          direct: () => ({ on: directInputAccess(), rule: existsSync(DIRECT_RULE) }),
+          spawnCapture: () => spawnChild(helper[0]!, helper.slice(1), { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),
+          // Windows lets every program ask for the mouse and keyboard: nothing to set up
+          direct: () => (script ? { on: directInputAccess(), rule: existsSync(DIRECT_RULE) } : { on: true, rule: false }),
           adb: new Adb('adb', find),
         });
     }
@@ -537,7 +553,8 @@ export class AppController extends EventEmitter {
         writeFileSync(join(this.#home, 'listen.pid'), JSON.stringify({ pid: process.pid, port: this.#engine.port }), { mode: 0o600 });
         this.#ownsPid = true;
       } catch (x) {
-        const busy = (x as NodeJS.ErrnoException).code === 'EADDRINUSE';
+        // the Rust engine gives only the system's text and number (98 on Linux, 10048 on Windows)
+        const busy = (x as NodeJS.ErrnoException).code === 'EADDRINUSE' || /\(os error (98|10048)\)/.test(String(x));
         // The service may have bound the port a moment before writing listen.pid (login race).
         for (let i = 0; busy && !l && i < 10; i++) {
           await new Promise((r) => setTimeout(r, 300));
@@ -620,7 +637,7 @@ export class AppController extends EventEmitter {
     return {
       self: { deviceId: me, alias: this.#settings.get().alias, port: e.port, addrs: lanIpv4() },
       mode: this.#mode,
-      hub: { role: st.role, online: st.online, version: st.version, members: st.members, urls: st.urls, ingressPort: e.hubIngressPort, linkedTo: st.linkedTo ?? null, relayHub: st.relayHub === true },
+      hub: { role: st.role, online: st.online, version: st.version, members: st.members, urls: st.urls, ingressPort: e.hubIngressPort, linkedTo: st.linkedTo ?? null, relayHub: st.relayHub === true, hubs: st.hubs ?? [] },
       relays: e.relays(),
       devices: e.devices().map(({ lastSeen: _seen, ...d }): DeviceView => ({ ...d, self: false })), // lastSeen ticks with every announce; the UI shows none of it
       transfers: this.#rows.view(),
@@ -631,7 +648,7 @@ export class AppController extends EventEmitter {
       deviceStatus: { ...this.#deviceStatus },
       ringing: this.#ringing !== null,
       ...(this.#inputError ? { inputError: this.#inputError } : {}),
-      ...(this.#kvm ? { kvm: this.#kvm.view() } : {}),
+      ...(this.#kvm ? { kvm: { ...this.#kvm.view(), ...(this.#captures ? {} : { capture: false }) } } : {}),
       handoff: { extension: this.#extensionOn, ...(this.#browser ? { page: { title: this.#browser.title ?? this.#browser.url, url: this.#browser.url } } : {}) },
       watch: e.watchList().map((w) => ({ ...w, ...(this.#watchHosts.has(w.code) ? { hostToken: this.#watchHosts.get(w.code)! } : {}) })),
       room: (() => {
@@ -639,6 +656,7 @@ export class AppController extends EventEmitter {
         return r.active && this.#roomQr ? { ...r, qrSvg: this.#roomQr } : r;
       })(),
       scheduled: this.#scheduled.map(({ items: _i, ...v }) => ({ ...v, targets: [...v.targets], aliases: [...v.aliases], names: [...v.names] })),
+      ...(this.#platform.micName?.() ? { micName: this.#platform.micName() } : {}),
       ...(this.#feedError.webcam || this.#feedError.phoneMic ? { feedError: { ...this.#feedError } } : {}),
       streams: [
         ...[...this.#streams].map(([id, s]) => ({
@@ -1479,7 +1497,7 @@ export class AppController extends EventEmitter {
 
   async hotspotStart(leaveNetwork = false): Promise<void> {
     const net = this.#needNet();
-    await this.#wifiFree(net, leaveNetwork);
+    if (HOSTING_LEAVES) await this.#wifiFree(net, leaveNetwork);
     const h = await net.host();
     const qrSvg = await QRCode.toString(wifiQr(h.ssid, h.psk), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     this.#hotspot = { role: 'host', ssid: h.ssid, psk: h.psk, qrSvg };
@@ -1747,6 +1765,8 @@ export class AppController extends EventEmitter {
     }
     // already on, unless the other camera is asked for (the phone then switches)
     if (running.length && !(kind === 'camera' && camera && running.some((s) => s.camera !== camera))) return;
+    const missing = kind === 'sound' ? null : await this.#platform.mediaMissing?.(kind);
+    if (missing) throw new Error(t(missing));
     const name = this.#e.devices().find((d) => d.deviceId === deviceId)?.alias ?? t('That phone');
     const r = await this.#e.appSend(deviceId, { kind: 'cast-start', what: kind, ...(camera === 'back' ? { back: true } : {}) });
     if (r.status === 200) return;
@@ -1978,7 +1998,13 @@ export class AppController extends EventEmitter {
     writeFileAtomic(path, this.#e.exportRecovery(passphrase));
   }
 
-  async importRecovery(path: string, passphrase: string): Promise<void> {
+  async setHubOrder(order: string[]): Promise<void> {
+    this.#notClientOnly();
+    await this.#e.setHubOrder(order);
+    this.#changed();
+  }
+
+  async importRecovery(path: string, passphrase: string, keepHub = false): Promise<void> {
     this.#notClientOnly();
     if (!isAbsolute(path)) throw new Error('Choose a recovery file.');
     if (statSync(path).size > MAX_RECOVERY_BYTES) throw new Error('That is not a Reefora Drop recovery file.');
@@ -1986,7 +2012,7 @@ export class AppController extends EventEmitter {
     const e = this.#e;
     await e.stop();
     try {
-      await e.importRecovery(text, passphrase);
+      await e.importRecovery(text, passphrase, keepHub);
     } finally {
       await e.start();
       this.#changed();

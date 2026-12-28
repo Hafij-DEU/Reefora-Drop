@@ -8,6 +8,7 @@ import type { Run } from '../App.tsx';
 import { LANGS, langChoice, mark, setLangChoice, t, type Lang, type LangChoice } from '../i18n.ts';
 import { GetAndroidApp } from './GetAndroidApp.tsx';
 import { Chip, Row, Switch, useSettings } from './Kit.tsx';
+import { sharesInput } from './Kvm.tsx';
 
 const WINDOWS = /Windows NT/.test(navigator.userAgent);
 export const DEFAULT_BINDING = '<Primary><Alt>c';
@@ -45,7 +46,7 @@ export function permissionsMissing(state: AppState): number {
     if (state.notifyAccess === false) n++;
     return n;
   }
-  return state.kvm && state.kvm.direct === false ? 1 : 0;
+  return state.kvm && sharesInput(state) && state.kvm.direct === false ? 1 : 0;
 }
 
 export function LanguageSelect() {
@@ -127,7 +128,7 @@ export function PermissionRows({ state, run, inSettings }: { state: AppState; ru
   }
   return (
     <>
-      {state.kvm && api.kvmDirect && (
+      {state.kvm && sharesInput(state) && api.kvmDirect && !WINDOWS && (
         <Row label={mark('Mouse and keyboard access')} hint={t('Lets this PC’s mouse and keyboard move on to your phones. Asks for your password once.')}>
           <Chip ok={state.kvm.direct !== false} />
           {state.kvm.direct === false && (

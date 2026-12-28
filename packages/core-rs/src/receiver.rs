@@ -360,6 +360,13 @@ impl Receiver {
             let (status, reply_body) = hook(peer.to_string(), body).await;
             return Ok(reply(status, Some(reply_body)));
         }
+        // a device the list revokes may read that list: it is the proof that it has to leave (a hub PC that
+        // was off when another hub removed it)
+        if let (true, Some(p), Some(s)) = (method == "GET" && one("membership"), peer.as_ref(), self.o.membership.as_ref().and_then(|m| m())) {
+            if crate::hubs::is_revoked(&s["list"], p) {
+                return Ok(reply(200, Some(s)));
+            }
+        }
         let peer = peer.filter(|p| self.o.trust.is_trusted(p)).ok_or(Fail::Http(403, "untrusted"))?;
         who.0 = Some(peer.into());
         if seg.len() > 1 && session_id_ok(seg[1]) {

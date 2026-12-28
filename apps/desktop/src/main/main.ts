@@ -4,7 +4,7 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, shell, Tray, type IpcMainInvokeEvent } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { basename, delimiter, isAbsolute, join } from 'node:path';
@@ -14,12 +14,14 @@ import { adoptConfigDir, configDir, renamedDir } from '@meshdrop/core/src/paths.
 import type { EngineOptions } from '@meshdrop/core/src/engine.ts';
 import type { AppState, DeskLaunchOpts, GDriveUploadProgress, LinkCreateInput, ReachInput, ReceivedRecord, SendItemInput, Settings } from '../shared/api.ts';
 import { AppController, type Platform } from './controller.ts';
-import { setDeskHelper, deskApps, deskClose, deskGroupClose, deskGroupOpen, deskIcons, deskKey, deskLaunch, deskOrient, deskStopAll, deskThemeSync, disposeEngines, engineStatus, phoneCalls, phoneDial, phoneQuickSetting, phoneQuickState, phoneSendSms, phoneSms } from './engines.ts';
+import { setDeskHelper, setWindowHelper, deskApps, deskClose, deskGroupClose, deskGroupOpen, deskIcons, deskKey, deskLaunch, deskOrient, deskStopAll, deskThemeSync, disposeEngines, engineStatus, phoneCalls, phoneDial, phoneQuickSetting, phoneQuickState, phoneSendSms, phoneSms } from './engines.ts';
 import { coreAsync, rustCoreAvailable } from '@meshdrop/core/src/rust-engine.ts';
 import { adoptOldNames, autostartDir, gnomeShortcutCommands, installNautilusScript, parseStrList, READ_KEYBINDINGS, sendArgs, setAutostart, validBinding } from './desktop.ts';
 import { HistoryStore } from './history.ts';
 import { Laser, mediaPlatform, pcApps, remotePlatform } from './remote.ts';
-import { gtkToAccelerator, parseFileNameW, printWin, savedShortcut, saveShortcut, winRemotePlatform, writeClipboardFilesWin } from './windows.ts';
+import { ExplorerFolder, type ExplorerAsk } from './explorer.ts';
+import { mediaPlatformWin, winHelper } from './win-helper.ts';
+import { clipboardFilesWin, gtkToAccelerator, installedWinApps, printWin, savedShortcut, saveShortcut, startWinApp, winRemotePlatform, writeClipboardFilesWin } from './windows.ts';
 import { androidApp, androidInstall, androidPhones } from './phone-install.ts';
 import { setupPhones } from './phonesetup.ts';
 import { pcAppFor, phoneAppsView } from './phone-app.ts';
@@ -35,6 +37,7 @@ import { loadAddons } from './addons.ts';
 import { loadLangFile, setLangTable, t } from './i18n.ts';
 import { extendoAction, extendoMonitors, extendoStart, extendoStop, secondScreenPair } from './second-screen.ts';
 import { startWirelessAdbReconnect } from './wifi-adb.ts';
+import { useAdb } from './adb-path.ts';
 import { DebuggingPrompts } from './debugging-prompts.ts';
 import { PhoneMedia, setPhoneSessionsHelper } from './phone-media.ts';
 import { phoneKeyringSet, phoneLoginAutoSelectSet, phoneLoginCreate, phoneLoginForget, phoneLoginStatus } from './phone-login.ts';
@@ -72,6 +75,31 @@ function nativeHelper(): string {
   return join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'reefora-drop-helper');
 }
 
+/** The same for Windows (native/win-helper): shared mouse and keyboard, sound, the phone's player. */
+/** Paired devices as a folder in Explorer; Google Drive as a second one (GDriveManager.explorer). */
+let explorer: ExplorerFolder | undefined;
+function explorerFolder(id: string, name: string, title: string, url: () => Promise<string>, ask?: (what: ExplorerAsk) => Promise<void>): ExplorerFolder | undefined {
+  const helper = TEST ? undefined : helperWin();
+  if (!helper) return undefined;
+  return new ExplorerFolder({
+    helper, id, title, url, ask,
+    root: join(homedir(), name),
+    icon: `${process.execPath},0`,
+    onFailed: (file, why) => {
+      console.warn('Explorer:', why);
+      platform.notify(title, t('“{name}” is not copied yet. Reefora Drop tries again by itself.', { name: file }));
+    },
+  });
+}
+function devicesInExplorer(): ExplorerFolder | undefined {
+  explorer ??= explorerFolder('Devices', 'Reefora Drop', 'Reefora Drop', async () => (await controller!.fsDavUrl()).replace(/^dav:/, 'http:'));
+  return explorer;
+}
+
+function helperWin(): string | undefined {
+  return WIN ? winHelper(app.isPackaged ? process.resourcesPath : join(__dirname, '../../build'), app.isPackaged) : undefined;
+}
+
 function syncPhoneMusic(enabled: boolean): void {
   if (TEST || (process.platform !== 'linux' && !WIN)) return;
   if (!enabled) {
@@ -81,14 +109,15 @@ function syncPhoneMusic(enabled: boolean): void {
     phoneMusicBridge = undefined;
     return;
   }
-  if (process.platform === 'linux' && !phoneMusicBridge) {
+  if (!phoneMusicBridge) {
     const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build');
     const helper = join(root, 'meshdrop-phone-media.py');
     // the Rust helper (meshdrop-helper phone-media) replaced the Python script; the script stays as a fallback
-    const native = nativeHelper();
-    if (existsSync(native) || existsSync(helper)) {
-      const child = existsSync(native)
-        ? spawn(native, ['phone-media'], { stdio: ['pipe', 'pipe', 'ignore'] })
+    const native = WIN ? helperWin() : nativeHelper();
+    const hasNative = !!native && existsSync(native);
+    if (hasNative || (!WIN && existsSync(helper))) {
+      const child = hasNative
+        ? spawn(native, ['phone-media'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
         : spawn('python3', [helper], { stdio: ['pipe', 'pipe', 'ignore'] });
       phoneMusicBridge = child;
       const clear = () => { if (phoneMusicBridge === child) phoneMusicBridge = undefined; };
@@ -294,7 +323,18 @@ const platform: Platform = {
     return () => n.close();
   },
   openPhoneApp(label) {
-    const to = pcAppFor(label, WIN ? [] : pcApps(), ctl().state().settings.phoneBrowsers);
+    if (WIN) {
+      void installedWinApps().then((apps) => {
+        const to = pcAppFor(label, apps, ctl().state().settings.phoneBrowsers);
+        if (!to) return showMain();
+        const page = (pcAppFor(label, []) as { url: string }).url;
+        const app = 'id' in to ? apps.find((a) => a.id === to.id) : undefined;
+        if (app) startWinApp(app, to.url, () => void shell.openExternal(page));
+        else void shell.openExternal(page);
+      });
+      return;
+    }
+    const to = pcAppFor(label, pcApps(), ctl().state().settings.phoneBrowsers);
     if (!to) return showMain();
     const web = pcAppFor(label, []) as { url: string };
     const inBrowser = () => void shell.openExternal(web.url);
@@ -312,8 +352,7 @@ const platform: Platform = {
   readClipboard: () => (clipReader?.usable ? clipReader.text() : clipboard.readText()),
   readClipboardFiles: async () => {
     if (WIN) {
-      // Explorer's Copy: FileNameW names the first file (Electron cannot read the full CF_HDROP list)
-      return parseFileNameW(clipboard.readBuffer('FileNameW')).filter((p) => {
+      return clipboardFilesWin(() => clipboard.readBuffer('FileNameW')).filter((p) => {
         try {
           return statSync(p).isFile();
         } catch {
@@ -398,10 +437,11 @@ const platform: Platform = {
         inbox: () => ctl().state().settings.inbox,
         openUrl: (u) => shell.openExternal(u),
       })),
-  // sound, camera and microphone go through PipeWire: Linux only for now (absent: the UI says so)
-  ...(WIN ? {} : mediaPlatform(nativeHelper())),
+  // Linux: PipeWire. Windows: sound only (WASAPI); camera and microphone are absent and the UI says so
+  ...(WIN ? mediaPlatformWin(helperWin()) : mediaPlatform(nativeHelper())),
   // shared keyboard and mouse: reads /dev/input (Linux; packaged: resources/meshdrop-evdev.py)
-  ...(WIN || TEST ? {} : { kvmCaptureScript: app.isPackaged ? join(process.resourcesPath, 'meshdrop-evdev.py') : join(__dirname, '../../build/meshdrop-evdev.py'), kvmCaptureHelper: nativeHelper(), nativeHelper: nativeHelper() }),
+  // Windows: the helper's low-level hooks; without it only the adb phones
+  ...(TEST ? {} : WIN ? { adbPhones: true, kvmCaptureHelper: helperWin() } : { kvmCaptureScript: app.isPackaged ? join(process.resourcesPath, 'meshdrop-evdev.py') : join(__dirname, '../../build/meshdrop-evdev.py'), kvmCaptureHelper: nativeHelper(), nativeHelper: nativeHelper() }),
   openWindow: (url) => {
     // the watch-party player: an ordinary web page in its own window (no app powers)
     const w = new BrowserWindow({ width: 1280, height: 800, title: t('Watch party'), autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
@@ -718,7 +758,10 @@ function wireIpc(): void {
   handle('kvmPair', (_e, hp, code) => ctl().kvmPair(str(hp, 80), str(code, 6)));
   handle('kvmQrStart', () => ctl().kvmQrStart());
   handle('kvmQrStop', () => ctl().kvmQrStop());
-  handle('kvmAdbRefresh', () => ctl().kvmAdbRefresh());
+  handle('kvmAdbRefresh', () => {
+    useAdb();
+    return ctl().kvmAdbRefresh();
+  });
   handle('requestDebuggingFeature', (_e, feature) => {
     if (feature !== 'desk' && feature !== 'mirror' && feature !== 'keyboard') throw new ArgError('unknown debugging feature');
     debuggingPrompts.request(feature);
@@ -752,6 +795,7 @@ function wireIpc(): void {
   handle('phoneMediaViews', () => phoneMedia.views());
   handle('phoneMediaControl', (_e, action, serial) => phoneMedia.control(action, serial === undefined ? undefined : str(serial, 80)));
   // Android Desk's adb side in Rust (meshdrop-helper android-desk); the TypeScript path without it
+  if (WIN) setWindowHelper(helperWin());
   if (!WIN && !TEST) {
     setDeskHelper(nativeHelper());
     setPhoneSessionsHelper(nativeHelper());
@@ -802,7 +846,7 @@ function wireIpc(): void {
     const target = str(serial, 80);
     if (action === 'shot') {
       const { stdout } = await execFileP('adb', ['-s', target, 'exec-out', 'screencap', '-p'], {
-        encoding: 'buffer', timeout: 20_000, maxBuffer: 24 * 1024 * 1024,
+        encoding: 'buffer', windowsHide: true, timeout: 20_000, maxBuffer: 24 * 1024 * 1024,
       });
       const screenshot = nativeImage.createFromBuffer(stdout);
       if (screenshot.isEmpty()) throw new Error('Android did not return a screenshot.');
@@ -853,7 +897,8 @@ function wireIpc(): void {
   handle('join', (_e, u) => ctl().join(str(u)));
   handle('revoke', (_e, id) => ctl().revoke(str(id, 64)));
   handle('exportRecovery', (_e, p, pw) => ctl().exportRecovery(str(p), str(pw, 1024)));
-  handle('importRecovery', (_e, p, pw) => ctl().importRecovery(str(p), str(pw, 1024)));
+  handle('importRecovery', (_e, p, pw, keep) => ctl().importRecovery(str(p), str(pw, 1024), keep === true));
+  handle('setHubOrder', (_e, ids) => ctl().setHubOrder((Array.isArray(ids) ? ids.slice(0, 256) : []).map((x) => str(x, 64))));
   handle('setSettings', async (_e, p) => {
     const before = ctl().state().settings;
     const s = await ctl().setSettings(settingsPatch(p));
@@ -866,7 +911,7 @@ function wireIpc(): void {
     rebuildTray();
     return s;
   });
-  handle('phoneApps', () => phoneAppsView(WIN ? [] : pcApps()));
+  handle('phoneApps', () => WIN ? installedWinApps().then(phoneAppsView) : phoneAppsView(pcApps()));
   handle('guestStart', (_e) => ctl().guestStart());
   handle('connectStart', (_e) => ctl().connectStart());
   handle('connectEnd', (_e) => ctl().connectEnd());
@@ -878,6 +923,18 @@ function wireIpc(): void {
   handle('fsGet', (_e, id, p) => ctl().fsGet(str(id), str(p)));
   handle('fsPut', (_e, id, d, ps) => ctl().fsPut(str(id), str(d), strs(ps)));
   handle('fsOpenApp', async (_e, id) => {
+    if (WIN) {
+      const folder = devicesInExplorer();
+      if (!folder) throw new Error(t('Not available on this PC.'));
+      await folder.start();
+      // one device's own folder; its name is the one its WebDAV address ends in
+      const url = id === undefined || id === null ? '' : await ctl().fsDavUrl(str(id));
+      const name = decodeURIComponent(url.split('/').filter(Boolean)[3] ?? '');
+      const dir = join(folder.root, name);
+      const failed = await shell.openPath(name && existsSync(dir) ? dir : folder.root);
+      if (failed) throw new Error(failed);
+      return 'files';
+    }
     // Harbor Files when it is installed, else the desktop's file manager (GVfs opens dav://)
     const url = await ctl().fsDavUrl(id === undefined || id === null ? undefined : str(id));
     const harbor = ['/usr/bin/harbor-files', '/usr/local/bin/harbor-files'].find((p) => existsSync(p));
@@ -1138,10 +1195,10 @@ async function startController(): Promise<void> {
     const { transports } = loadAddons({ ...(addonDir ? { dir: addonDir } : {}), log: (m) => console.log(`[meshdrop] ${m}`) });
     if (transports.length > 0) engineOptions.addons = transports;
   }
-  // M14: Bluetooth links through BlueZ (Linux; e2e tests run without a radio)
-  const bt = WIN || TEST ? undefined : bluezPlatform({ script: app.isPackaged ? join(process.resourcesPath, 'meshdrop-bt.py') : join(__dirname, '../../build/meshdrop-bt.py'), helper: nativeHelper() });
-  // M14: hotspots and the tether guard through NetworkManager (Linux desktops)
-  const net = process.platform === 'linux' && !TEST ? (onChange: () => void) => new NetMan(nmRun, onChange, undefined, nativeHelper()) : undefined;
+  // M14: Bluetooth links through BlueZ, or Windows' sockets (e2e tests run without a radio)
+  const bt = TEST || (WIN && !helperWin()) ? undefined : WIN ? bluezPlatform({ script: '', helper: helperWin() }) : bluezPlatform({ script: app.isPackaged ? join(process.resourcesPath, 'meshdrop-bt.py') : join(__dirname, '../../build/meshdrop-bt.py'), helper: nativeHelper() });
+  // M14: hotspots and the tether guard through NetworkManager (Linux desktops), hotspots through Windows itself
+  const net = WIN && !TEST && helperWin() ? (onChange: () => void) => new NetMan(nmRun, onChange, undefined, helperWin()) : process.platform === 'linux' && !TEST ? (onChange: () => void) => new NetMan(nmRun, onChange, undefined, nativeHelper()) : undefined;
   controller = new AppController({ home: HOME, settings: settings!, history, platform, engineOptions, ...(bt ? { bt } : {}), ...(net ? { net } : {}) });
   if (TEST) {
     // Test-only hooks, reachable from Playwright's app.evaluate (main process), never from the page.
@@ -1164,6 +1221,8 @@ async function startController(): Promise<void> {
   if (!TEST) countThisDevice();
   // Device files for Harbor Files / the file manager: a saved dav:// location works from the start
   void controller.fsDavUrl().catch(() => undefined);
+  // the folder in Explorer comes back when it was opened before
+  if (WIN && devicesInExplorer()?.wanted) void explorer!.start().catch((e: unknown) => console.warn('Explorer:', e));
   // the browser extension's door (127.0.0.1 only); tests use their own ports, so not under MESHDROP_TEST
   if (!process.env.MESHDROP_TEST || process.env.MESHDROP_HANDOFF_PORT) {
     const c = controller;
@@ -1190,10 +1249,47 @@ function countThisDevice(): void {
   setInterval(tick, 3_600_000);
 }
 
+/**
+ * With its first notification Electron adds a Start menu shortcut of its own, named after the program file
+ * ("ReeforaDrop", or "Electron" in a development run), and Start then shows the app under that name. The
+ * installed app's gets the app's name (Windows needs the shortcut for clicks on notifications); a
+ * development run's goes away.
+ */
+function nameShortcut(): void {
+  const dir = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  const file = `${basename(process.execPath, '.exe')}.lnk`;
+  const link = join(dir, file);
+  const fix = () => {
+    try {
+      if (!existsSync(link) || shell.readShortcutLink(link).target.toLowerCase() !== process.execPath.toLowerCase()) return;
+      if (app.isPackaged && !TEST) renameSync(link, join(dir, 'Reefora Drop.lnk'));
+      else rmSync(link);
+    } catch {
+      /* still being written, or not ours to change: the next start looks again */
+    }
+  };
+  fix();
+  try {
+    let timer: NodeJS.Timeout | undefined;
+    watch(dir, { persistent: false }, (_e, name) => {
+      if (name?.toLowerCase() !== file.toLowerCase()) return;
+      clearTimeout(timer);
+      timer = setTimeout(fix, 1000);
+    }).on('error', () => undefined);
+  } catch {
+    /* no such folder: nothing to name */
+  }
+  app.on('will-quit', fix);
+}
+
 // One MeshDrop per config home: the Chromium profile lives beside it, and so does the instance lock.
 if (!CLIP_HELPER) app.setPath('userData', join(HOME, 'electron'));
 // Windows: notifications and the taskbar group under the id the installer gave the Start menu shortcut
-if (WIN) app.setAppUserModelId(APP_ID);
+// A development run has an id of its own: with the installed app's id, Start showed that one as "Electron".
+if (WIN) {
+  app.setAppUserModelId(app.isPackaged && !TEST ? APP_ID : `${APP_ID}.dev`);
+  if (!CLIP_HELPER) nameShortcut();
+}
 if (CLIP_HELPER) {
   runClipHelper(CLIP_HELPER); // clipboard reads only: no window, tray or instance lock (cliphelper.ts)
 } else if (!app.requestSingleInstanceLock()) {
@@ -1224,18 +1320,23 @@ if (CLIP_HELPER) {
         gdrive = new GDriveManager(HOME, (folder, message) => {
           if (settings?.get().notifications) platform.notify('Google Drive Live Sync', `${folder} · ${message}`);
         }, nativeHelper());
-        if (!TEST) void gdrive.start().catch((error: unknown) => console.error('Could not start Google Drive:', error));
+        if (WIN) {
+          const g = gdrive;
+          g.explorer = explorerFolder('Drive', 'Reefora Drop Google Drive', 'Google Drive (Reefora Drop)', async () => g.getPublicState('summary').config.webdavUrl.replace(/^dav:/, 'http:'), (what) => g.explorerChange(what));
+        }
+        if (!TEST) void gdrive.start().then(() => (gdrive?.explorer?.wanted ? gdrive.explorer.start() : undefined)).catch((error: unknown) => console.error('Could not start Google Drive:', error));
       } catch (error) {
         console.error('Could not load the Google Drive queue:', error);
         if (!TEST) dialog.showErrorBox('Google Drive queue unavailable', 'Reefora Drop could not open its saved Google Drive queue.');
       }
       await startController();
       syncPhoneMusic(settings?.get().phoneMusic !== false);
-      if (!TEST && process.platform === 'linux') {
+      if (!TEST && (process.platform === 'linux' || WIN)) {
         const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build');
         const refreshAdb = async () => {
           const c = controller;
           if (!c) return;
+          useAdb();
           await c.kvmAdbRefresh();
           if (controller === c && !quitting) debuggingPrompts.start(c.state());
         };
@@ -1262,6 +1363,8 @@ if (CLIP_HELPER) {
       });
     }
     if (WIN && !TEST) {
+      // asked for ahead: a click on a phone's notification should not wait for it
+      setTimeout(() => void installedWinApps(), 15_000).unref();
       try {
         cleanUpdates();
       } catch {
@@ -1293,6 +1396,7 @@ if (CLIP_HELPER) {
     quitting = true;
   });
   app.on('will-quit', (e) => {
+    explorer?.stop();
     gdrive?.stop();
     // Killed, not asked: a helper stuck in a clipboard read never sees its stdin close, and would
     // outlive the app holding the fds it inherited (a launcher waiting on them waits forever).

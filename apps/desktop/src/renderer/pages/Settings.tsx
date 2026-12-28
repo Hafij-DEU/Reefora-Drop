@@ -9,6 +9,7 @@ import { mark, t } from '../i18n.ts';
 import { PALETTES, THEMES, onThemeChange, palette, setPalette, setThemeChoice, themeChoice, type Palette } from '../theme.ts';
 import { Group, Row, SaveField, SectionedPage, SettingSwitch, Switch, introsHidden, showAllIntros, useSettings } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
+import { sharesInput } from '../components/Kvm.tsx';
 import { UpdateSettings } from '../components/UpdateOffer.tsx';
 import { DEFAULT_BINDING, keysLabel, LanguageSelect, PermissionRows, showSetup } from '../components/Permissions.tsx';
 
@@ -99,7 +100,7 @@ function NoWifiHelp({ android }: { android: boolean }) {
           <b>{t('Bluetooth tethering')}</b>{' '}
           {t('works the same way over a paired phone. Both give a small network between the phone and the PC.')}
         </li>
-        {!android && (
+        {!android && !WINDOWS && (
           <li>
             {t(
               'With "never use the phone\'s mobile data" on, this PC keeps its internet and DNS off a phone\'s hotspot that Reefora Drop joined: Reefora Drop works over it, nothing else does. A hotspot or tether you join yourself works as usual.',
@@ -258,7 +259,7 @@ export function GeneralPage({ state, run }: PageProps) {
   const [binding, setBinding] = useState(DEFAULT_BINDING);
   const [confirm, setConfirm] = useState(false);
   // a PC's permissions are only the mouse-and-keyboard access (start-up and the shortcut have their groups here)
-  const perms = android || !!(state.kvm && window.meshdrop.kvmDirect);
+  const perms = android || (!WINDOWS && !!(sharesInput(state) && window.meshdrop.kvmDirect));
   const trusted = state.devices.filter((d) => d.trusted && d.role !== 'localsend');
   const allowRemote = (id: string, on: boolean) =>
     set({ remoteFrom: on ? [...value.remoteFrom.filter((x) => x !== id), id] : value.remoteFrom.filter((x) => x !== id) });
@@ -616,7 +617,7 @@ export function NoWifiPage({ state, run, value, set }: PageProps & { value: S; s
       </Group>
       {(!android || state.noWifi) && (
         <Group title={mark('Hotspot')}>
-          {!android && (
+          {!android && !WINDOWS && (
             <SettingSwitch k="tetherNoData" label={mark("When Reefora Drop joins a phone's hotspot, never use the phone's mobile data")} value={value} set={set} />
           )}
           {state.noWifi && (

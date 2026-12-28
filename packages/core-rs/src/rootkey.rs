@@ -56,6 +56,11 @@ pub fn load_or_create_root_key(home: &Path) -> Result<Vec<u8>> {
     }
 }
 
+/// This device left the mesh: it must not be able to sign for it any more.
+pub fn forget_root_key(home: &Path) {
+    let _ = fs::remove_file(key_file(home));
+}
+
 /// Installs a recovered root key; refuses if this home already has one.
 pub fn save_root_key(home: &Path, pkcs8: &[u8]) -> Result<()> {
     if p256::SecretKey::from_pkcs8_der(pkcs8).is_err() {

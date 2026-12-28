@@ -121,6 +121,8 @@ impl Out {
 const SEND_BUFFER: usize = 64 * 1024;
 
 fn serve(stream: TcpStream, shared: &Arc<Shared>, identity: &tls::Identity) -> Result<()> {
+    // on Windows a connection takes over the listener's non-blocking mode
+    stream.set_nonblocking(false)?;
     stream.set_nodelay(true)?;
     if let Err(e) = socket2::SockRef::from(&stream).set_send_buffer_size(SEND_BUFFER) {
         log::debug!("can't limit the send buffer: {e}");
@@ -176,13 +178,13 @@ fn serve(stream: TcpStream, shared: &Arc<Shared>, identity: &tls::Identity) -> R
         width: (((hello.width as f32 / scale) as u32).max(320)) & !1,
         height: (((hello.height as f32 / scale) as u32).max(240)) & !1,
         cursor_overlay: hello.flags & protocol::FLAG_CURSOR_OVERLAY != 0,
-        manage_virtual_display: false,
+        manage_virtual_display: cfg!(windows),
     };
     let mut capture = backend::start(&req)?;
     let frames = capture.frames.clone();
     let input = capture.input.clone();
     let (mut pen, pen_support) = open_pen(&settings);
-    let features = if pen.is_some() {
+    let features = if pen.is_some() || cfg!(windows) {
         protocol::FEATURE_PEN
     } else {
         0
@@ -229,7 +231,12 @@ fn serve(stream: TcpStream, shared: &Arc<Shared>, identity: &tls::Identity) -> R
                         Ok(ClientMessage::Touch(t)) => input.lock().unwrap().touch(t),
                         Ok(ClientMessage::Pen(p)) => match &mut pen {
                             Some(dev) => dev.send(p),
-                            None => pen_as_mouse(&mut **input.lock().unwrap(), p),
+                            None => {
+                                let mut input = input.lock().unwrap();
+                                if !input.pen(p) {
+                                    pen_as_mouse(&mut **input, p);
+                                }
+                            }
                         },
                         Ok(ClientMessage::DeviceStatus(d)) => shared.update_status(|s| {
                             if let Some(v) = &mut s.viewer {
@@ -332,7 +339,7 @@ impl NoPen {
 
 #[cfg(not(target_os = "linux"))]
 fn open_pen(_: &crate::state::Settings) -> (Option<NoPen>, PenSupport) {
-    (None, PenSupport::Unsupported)
+    (None, PenSupport::Ready) // the capture's own input has the pen
 }
 
 /// Without a pen device the stylus works as a mouse, as before.

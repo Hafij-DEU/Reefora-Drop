@@ -39,6 +39,7 @@ commands:
                                         how this hub is reached from the internet (applied by listen)
   hub recovery-export <file>            save the mesh root key + device list, passphrase-encrypted
   hub recovery-import <file>            restore a mesh on this (fresh) device; it becomes the hub
+  hub share-import <file>               add this device as one more hub; the old hub stays and comes first
   invite                                print a single-use QR invite (valid 5 minutes)
   join <meshdrop://join?...> [--alias]  join a mesh with an invite
   members                               list the devices in this mesh
@@ -1098,17 +1099,22 @@ async fn cmd_hub(base: &Value, args: &[String], o: &Opts) -> R<i32> {
             out(&format!("saved {}; keep it and the passphrase safe: together they control the mesh", printable(&rest[0])));
             Ok(0)
         }
-        "recovery-import" => {
+        "recovery-import" | "share-import" => {
             if rest.len() != 1 {
-                return usage("hub recovery-import: expected <file>");
+                return usage(format!("hub {sub}: expected <file>"));
             }
             if listener_running(&home) {
-                return usage("hub recovery-import: stop `reefora-drop listen` on this device first");
+                return usage(format!("hub {sub}: stop `reefora-drop listen` on this device first"));
             }
+            let share = sub == "share-import";
             let e = Eng::create(base)?;
             let text = std::fs::read_to_string(&rest[0])?;
             let pass = read_passphrase(pass_file, false)?;
-            let st = e.call("importRecovery", json!({ "text": text, "passphrase": pass })).await?;
+            let st = e.call("importRecovery", json!({ "text": text, "passphrase": pass, "keepHub": share })).await?;
+            if share {
+                out(&format!("this device can be the hub of mesh {} too (list v{}). Run `reefora-drop listen`.", s(&st["list"], "mesh"), js_num(n(&st["list"], "version"))));
+                return Ok(0);
+            }
             out(&format!("restored mesh {}; this device is the hub now (list v{}). Run `reefora-drop listen`.", s(&st["list"], "mesh"), js_num(n(&st["list"], "version"))));
             Ok(0)
         }

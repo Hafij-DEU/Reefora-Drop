@@ -18,7 +18,7 @@ describe('HistoryStore', () => {
     for (let i = 0; i < 5; i++) h.addReceived({ at: i, from: 'ab'.repeat(32), alias: `a${i}`, files: [`/x/${i}`] });
     expect(h.received().map((r) => r.at)).toEqual([4, 3, 2]);
     expect(new HistoryStore(file, 3).received().map((r) => r.alias)).toEqual(['a4', 'a3', 'a2']);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it('starts empty on a missing or corrupt file', () => {

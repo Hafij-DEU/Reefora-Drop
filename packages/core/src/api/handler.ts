@@ -462,6 +462,11 @@ export function createMeshHandler(opts: MeshServerOptions): MeshHandler {
     }
 
     const peer = req.peer;
+    // A device the list revokes may read that list: it is the proof that it has to leave.
+    if (peer !== null && method === 'GET' && seg.length === 1 && seg[0] === 'membership') {
+      const s = opts.membership?.() as { list?: { revoked?: { deviceId: string }[] } } | null | undefined;
+      if (s?.list?.revoked?.some((r) => r.deviceId === peer)) return reply(200, s);
+    }
     if (peer === null || !trust.isTrusted(peer)) throw new HttpError(403, 'untrusted');
     who.peer = peer;
     if (seg.length > 1 && seg[1] !== undefined && SESSION_ID_RE.test(seg[1])) who.sessionId = seg[1];

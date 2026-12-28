@@ -370,7 +370,8 @@ describe.skipIf(!have)('Rust internet reach (Phase 5)', () => {
     }
   });
 
-  it('tunnel modes: the same program calls and the same statuses', async () => {
+  // the stand-ins for tailscale and cloudflared are shell scripts
+  it.skipIf(process.platform === 'win32')('tunnel modes: the same program calls and the same statuses', async () => {
     const runs: { statuses: unknown[]; calls: string[]; events: unknown[] }[] = [];
     for (const side of [tsSide, rustSide]) {
       const p = fakePrograms([]);

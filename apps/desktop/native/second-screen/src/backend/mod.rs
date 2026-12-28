@@ -11,6 +11,16 @@ use crate::protocol::{MouseEvent, Touch};
 mod mutter;
 #[cfg(target_os = "linux")]
 use mutter as platform;
+#[cfg(windows)]
+mod dxgi;
+#[cfg(windows)]
+mod parsec;
+#[cfg(windows)]
+mod pointer;
+#[cfg(windows)]
+mod vdd;
+#[cfg(windows)]
+use dxgi as platform;
 
 /// A captured frame, tightly packed BGRA (stride = width * 4).
 pub struct Frame {
@@ -30,7 +40,7 @@ pub enum Mode {
 
 pub struct CaptureRequest {
     pub mode: Mode,
-    /// Linux: connector name (e.g. "eDP-1"). Windows: monitor index from `--list`.
+    /// Linux: connector name (e.g. "eDP-1"). Windows: a line of `list_monitors`, or a name like `\\.\DISPLAY1`.
     pub monitor: Option<String>,
     /// Preferred size; only honoured where the backend can create monitors.
     #[cfg_attr(windows, allow(dead_code))]
@@ -75,6 +85,10 @@ pub trait InputSink: Send {
     fn mouse(&mut self, event: MouseEvent);
     /// X11 keysym (text uses 0x0100_0000 + Unicode code point).
     fn key(&mut self, keysym: u32, pressed: bool);
+    /// Pen with pressure and tilt; false where only a mouse can stand in for it.
+    fn pen(&mut self, _pen: crate::protocol::Pen) -> bool {
+        false
+    }
 }
 
 /// A running capture session. Dropping it stops capture.
@@ -113,54 +127,6 @@ pub fn virtual_display_installed() -> Option<bool> {
     {
         None
     }
-}
-
-/// Windows only: true when extend uses Virtual Display Driver, whose screen
-/// can also stay on between connections. Parsec's exists only while
-/// Extendo runs.
-pub fn virtual_display_can_stay_on() -> bool {
-    #[cfg(windows)]
-    {
-        !parsec::installed() && vdd::installed()
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
-}
-
-/// Windows only: the tablet size the virtual display lacked on the last
-/// connection, so the tablet letterboxed.
-pub fn virtual_display_missing_size() -> Option<(u32, u32)> {
-    #[cfg(windows)]
-    {
-        parsec::missing_size()
-    }
-    #[cfg(not(windows))]
-    {
-        None
-    }
-}
-
-/// Windows only: turns the managed virtual display off while no tablet is
-/// connected, so windows don't land on a screen nobody can see.
-pub fn virtual_display_idle() {
-    #[cfg(windows)]
-    if vdd::installed() && vdd::display_count() > 0 {
-        match vdd::set_display_count(0) {
-            Ok(()) => log::info!("virtual display off until a tablet connects"),
-            Err(e) => log::debug!("virtual display: {e:#}"),
-        }
-    }
-}
-
-/// Windows only: installs Parsec Virtual Display Driver and adds the
-/// tablet's `size` to its sizes (asks for admin).
-pub fn install_virtual_display(size: Option<(u32, u32)>) {
-    #[cfg(windows)]
-    parsec::install(size);
-    #[cfg(not(windows))]
-    let _ = size;
 }
 
 /// Single-slot mailbox: the producer overwrites, the consumer always gets the

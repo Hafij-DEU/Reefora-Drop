@@ -60,7 +60,7 @@ describe('device identity', () => {
     const a = await loadOrCreateIdentity(dir);
     const b = await loadOrCreateIdentity(dir);
     expect(b.deviceId).toBe(a.deviceId);
-    expect(statSync(join(dir, 'identity', 'key.pem')).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(join(dir, 'identity', 'key.pem')).mode & 0o777).toBe(0o600);
     expect(a.keyPem).toContain('BEGIN PRIVATE KEY');
     expect(a.certPem).toContain('BEGIN CERTIFICATE');
   });

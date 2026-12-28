@@ -92,6 +92,31 @@ win:
       filter:
         - meshdrop_core.node
         - reefora-drop.exe
+    # shared mouse and keyboard, sound, the phone's player in the media controls (native/win-helper)
+    - from: build/helper-win
+      to: helper
+      filter:
+        - reefora-drop-helper.exe
+    # a phone as a webcam: loaded by Windows' camera service (native/win-camera, build/installer.nsh)
+    - from: build/camera-win
+      to: camera
+      filter:
+        - reefora_drop_camera.dll
+    # app names' icons for Android Desk (native/icon-dumper), and scrcpy with the toolbar where it was built
+    # (scripts/build-android-desk-win.sh); without it the app uses a scrcpy the PC has
+    - from: native/icon-dumper
+      to: engines/android-desk
+      filter:
+        - icon_dumper.dex
+    - from: build/android-desk-win
+      to: engines/android-desk
+    # a phone or tablet as a second screen (native/second-screen)
+    - from: build/second-screen-win
+      to: second-screen
+      filter:
+        - meshdrop_second_screen.node
+        - LICENSE
+        - NOTICE
     - from: build/meshdrop-input.ps1
       to: meshdrop-input.ps1
     - from: build/meshdrop-path.ps1

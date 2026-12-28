@@ -355,7 +355,7 @@ describe('CLI', () => {
     const me = await Engine.create({ home, inbox: join(home, 'inbox'), discovery: false });
     expect(r.stdout).toContain(b.e.identity.deviceId);
     expect(r.stdout).toContain(me.identity.deviceId);
-    expect(r.stdout).toMatch(new RegExp(`Verify: run \`meshdrop id\` on the other device and check it shows ${b.e.identity.deviceId}`));
+    expect(r.stdout).toMatch(new RegExp(`Verify: run \`reefora-drop id\` on the other device and check it shows ${b.e.identity.deviceId}`));
   });
 
   it('a peer alias with ANSI/bidi controls is printed escaped (peers and pair)', async () => {
@@ -391,7 +391,8 @@ describe('CLI', () => {
       expect(res[0]).toMatchObject({ status: 'done' });
       for (let i = 0; i < 100 && !l.output().includes('text   '); i++) await new Promise((r) => setTimeout(r, 20));
     } finally {
-      expect(await l.stop()).toBe(0);
+      const code = await l.stop();
+      if (process.platform !== 'win32') expect(code).toBe(0); // Windows has no SIGINT: it is just ended
     }
     const out = l.output();
     expect(out).toContain('text   hi\\ndone   from pc-a (12345678): 1 file(s)\\u{001B}[2J');
@@ -401,7 +402,8 @@ describe('CLI', () => {
   });
 
 
-  it('send: Ctrl-C while the files are still being hashed stops promptly (cancelled, exit 1)', async () => {
+  // Windows has no signal to send to one program, and would fill the disk with this file
+  it.skipIf(process.platform === 'win32')('send: Ctrl-C while the files are still being hashed stops promptly (cancelled, exit 1)', async () => {
     const b = await mk();
     const home = tmp('md-cli-');
     expect((await runCli(['pair', `127.0.0.1:${b.e.port}`, 'bee', '--home', home])).code).toBe(0);

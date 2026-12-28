@@ -5,6 +5,7 @@ import type { Run } from '../App.tsx';
 import { Switch } from './Kit.tsx';
 import { mark, t } from '../i18n.ts';
 
+const WINDOWS = /Windows NT/.test(navigator.userAgent);
 const FPS = [30, 60, 90, 120] as const;
 const SCALES = [1, 1.25, 1.5, 1.75, 2] as const;
 const MIRROR_RES: [string, string][] = [
@@ -280,7 +281,8 @@ export function ExtendoView({ state, run, status, onChange, section = 'second-sc
   };
   const key = (code: number) => void run(() => window.meshdrop.deskKey!(serial, code));
 
-  const modeLabel = o.mode === 'extend' ? t('Extend') : t('Mirror');
+  const shown = status.mirrorOnly ? 'mirror' : o.mode;
+  const modeLabel = shown === 'extend' ? t('Extend') : t('Mirror');
 
   const activeTab: Tab = section === 'second-screen' ? 'screen' : tab === 'keys' ? 'keys' : 'mirror';
   return (
@@ -313,7 +315,7 @@ export function ExtendoView({ state, run, status, onChange, section = 'second-sc
                 <i />
                 <i />
               </span>
-              <span className={`ext2-dev ext2-tab${o.mode === 'mirror' ? ' mirror' : ''}`}>
+              <span className={`ext2-dev ext2-tab${shown === 'mirror' ? ' mirror' : ''}`}>
                 <Ico d="M5 3h14v18H5zM11 18h2" size={34} />
                 <small>{modeLabel}</small>
               </span>
@@ -331,9 +333,11 @@ export function ExtendoView({ state, run, status, onChange, section = 'second-sc
                 </button>
                 {running && (
                   <>
-                    <button type="button" className="ext2-btn-ghost" onClick={switchMode}>
-                      {t('Switch to {mode}', { mode: o.mode === 'extend' ? t('Mirror') : t('Extend') })} <kbd>Ctrl+Alt+E</kbd>
-                    </button>
+                    {!status.mirrorOnly && (
+                      <button type="button" className="ext2-btn-ghost" onClick={switchMode}>
+                        {t('Switch to {mode}', { mode: o.mode === 'extend' ? t('Mirror') : t('Extend') })}{!WINDOWS && <> <kbd>Ctrl+Alt+E</kbd></>}
+                      </button>
+                    )}
                     <button type="button" className="ext2-btn-ghost" onClick={() => void run(() => window.meshdrop.extendoAction!('disconnect'))}>
                       {t('Disconnect the tablet')}
                     </button>
@@ -344,6 +348,11 @@ export function ExtendoView({ state, run, status, onChange, section = 'second-sc
           </div>
 
           {error && <p className="sgroup-card" role="alert">{error}</p>}
+          {status.mirrorOnly && (
+            <p className="sgroup-card muted" role="note">
+              {t('The tablet shows this PC’s own screen. For an extra screen, Windows needs a virtual display driver, for example Parsec Virtual Display Driver. After installing one, stop and start here again.')}
+            </p>
+          )}
           {running && code && (
             <section className="sgroup-card ext2-security" aria-labelledby="second-screen-security">
               <h2 id="second-screen-security">{t('Security')}</h2>

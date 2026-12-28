@@ -235,8 +235,8 @@ describe('root key', () => {
     expect(spkiSha256(createPublicKey(a))).toBe(spkiSha256(createPublicKey(b)));
     const file = join(home, 'hub', 'root-key.pem');
     expect(readFileSync(file, 'utf8')).toMatch(/^-----BEGIN PRIVATE KEY-----/);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(statSync(join(home, 'hub')).mode & 0o777).toBe(0o700);
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(join(home, 'hub')).mode & 0o777).toBe(0o700);
     expect(a.asymmetricKeyDetails?.namedCurve).toBe('prime256v1');
     expect(a.type).toBe('private');
   });
@@ -266,7 +266,7 @@ describe('root key', () => {
     const file = join(home, 'hub', 'root-key.pem');
     (await import('node:fs')).chmodSync(file, 0o644);
     await loadOrCreateRootKey(home);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it('hasRootKey is false for a missing home', async () => {

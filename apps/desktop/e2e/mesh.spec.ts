@@ -18,7 +18,7 @@ test('create a mesh, invite by QR, join, revoke', async () => {
   const A = await launch(homes[0]!);
   const B = await launch(homes[1]!);
   try {
-    await expect(A.win.getByText('Not in a mesh')).toBeVisible();
+    await expect(A.win.getByRole('heading', { name: 'Not in a mesh' })).toBeVisible();
     await A.win.getByRole('button', { name: 'Create a mesh on this PC (make it the hub)' }).click();
     await A.win.getByRole('button', { name: 'Invite a device' }).click();
     const qr = A.win.getByRole('img', { name: 'Invite QR code' });
@@ -37,7 +37,7 @@ test('create a mesh, invite by QR, join, revoke', async () => {
     const dialog = A.win.getByRole('dialog');
     await expect(dialog).toContainText(bId.slice(0, 8));
     await dialog.getByRole('button', { name: 'Revoke' }).click();
-    await expect(B.win.getByText('Not in a mesh')).toBeVisible({ timeout: 10_000 });
+    await expect(B.win.getByRole('heading', { name: 'Not in a mesh' })).toBeVisible({ timeout: 10_000 });
     await expect(A.win.locator('.member')).toHaveCount(1);
   } finally {
     await A.app.close();
@@ -79,6 +79,40 @@ test('one QR on the Send page adds several devices (this PC becomes the hub)', a
     await expect.poll(() => A.win.evaluate(() => window.meshdrop.getState().then((s) => s.members.length)), { timeout: 15_000 }).toBe(3);
   } finally {
     for (const a of apps) await a.app.close();
+    for (const h of homes) rmSync(h, { recursive: true, force: true });
+  }
+});
+
+test('a second PC becomes one more hub of the mesh, and the priority can be changed', async () => {
+  const homes = [mkdtempSync(join(tmpdir(), 'md-e2e-u-')), mkdtempSync(join(tmpdir(), 'md-e2e-w-'))];
+  const file = join(homes[0]!, 'recovery.txt');
+  const pass = 'correct horse battery';
+  const A = await launch(homes[0]!);
+  await A.win.getByRole('button', { name: 'Create a mesh on this PC (make it the hub)' }).click();
+  await expect(A.win.getByText('Only this PC can be the hub.', { exact: false })).toBeVisible();
+  await A.win.evaluate(([f, p]) => window.meshdrop.exportRecovery(f!, p!), [file, pass]);
+  const aId = (await A.win.evaluate(() => window.meshdrop.getState())).self.deviceId;
+  await A.app.close(); // the computer restarts into its other system
+  const B = await launch(homes[1]!);
+  try {
+    await B.app.evaluate(({ dialog }, f) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [f] })) as typeof dialog.showOpenDialog;
+    }, file);
+    const card = B.win.locator('.rcard', { has: B.win.getByRole('heading', { name: 'Use this PC as a hub too' }) });
+    await card.getByLabel('Passphrase').fill(pass);
+    await card.getByRole('button', { name: 'Add this PC as a hub' }).click();
+    const rows = B.win.locator('.hub-priority li');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveAttribute('data-hub', aId);
+    await expect(rows.nth(0)).toContainText('Off');
+    await expect(rows.nth(1)).toContainText('Hub now');
+    await expect(B.win.locator('.member')).toHaveCount(2); // the old hub is still in the mesh
+    if (process.env.MESHDROP_SHOT) await B.win.screenshot({ path: process.env.MESHDROP_SHOT, fullPage: true });
+    await rows.nth(1).getByRole('button', { name: /^Move .* up$/ }).click();
+    await expect(rows.nth(1)).toHaveAttribute('data-hub', aId);
+    await expect(rows.nth(0)).toContainText('Hub now');
+  } finally {
+    await B.app.close();
     for (const h of homes) rmSync(h, { recursive: true, force: true });
   }
 });

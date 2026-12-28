@@ -38,6 +38,10 @@ pub fn spawn(
                             e.kind(),
                             std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                         ) => {}
+                    // Windows tells here that an answer found nobody (reset) or a packet was longer than any query
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::ConnectionReset
+                            || (cfg!(windows) && e.raw_os_error() == Some(10040)) => {}
                     Err(e) => {
                         log::warn!("discovery socket error: {e}");
                         break;

@@ -40,7 +40,7 @@ test('a nearby device pairs with one click on its card', async () => {
     await expect(card.getByRole('checkbox')).toBeVisible();
 
     // Unpair from More → Devices (two taps), and it is back under Add a device with Pair.
-    await openPage(A.win, 'Devices');
+    await openPage(A.win, 'Devices & Mesh');
     const row = A.win.locator(`[data-paired="${b.self.deviceId}"]`);
     await row.getByRole('button', { name: 'Unpair' }).click();
     await row.getByRole('button', { name: 'Tap again to unpair' }).click();

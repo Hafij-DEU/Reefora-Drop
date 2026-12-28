@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test } from '@playwright/test';
-import { appEnv, MAIN, openPage } from './util.ts';
+import { appEnv, MAIN, openPage, pageButton } from './util.ts';
 
 test('the app starts on Home; its tiles and tabs lead to every page', async () => {
   const home = mkdtempSync(join(tmpdir(), 'md-e2e-'));
@@ -10,7 +10,7 @@ test('the app starts on Home; its tiles and tabs lead to every page', async () =
   try {
     const win = await app.firstWindow();
     await expect(win).toHaveTitle('Reefora Drop');
-    for (const tile of ['send', 'received', 'remote', 'find', 'watch', 'devices', 'mesh', 'settings']) await expect(win.locator(`[data-tile="${tile}"]`)).toBeVisible();
+    for (const tile of ['send', 'received', 'remote', 'find', 'watch', 'devices', 'settings']) await expect(win.locator(`[data-tile="${tile}"]`)).toBeVisible();
     await win.locator('[data-tile="remote"]').click();
     await expect(win.getByRole('heading', { name: 'Remote control & find' })).toBeVisible();
     // A page opened from Home goes back to Home, not to More.
@@ -20,14 +20,15 @@ test('the app starts on Home; its tiles and tabs lead to every page', async () =
     await expect(win.getByRole('heading', { name: 'Send to' })).toBeVisible();
     const nav = win.getByRole('navigation', { name: 'Pages' });
     for (const tab of ['Home', 'Send', 'Received']) await expect(nav.getByRole('button', { name: tab, exact: true })).toBeVisible();
-    // every page sits in the sidebar, the settings split into pages of their own
-    for (const page of ['Remote control & find', 'Shared mouse & keyboard', 'Phone as webcam', 'Sound between devices', 'Phone apps & screen', 'Add a device', 'Devices & Mesh', 'Transfer history', 'General', 'Clipboard', 'No Wi-Fi', 'About']) await expect(nav.getByRole('button', { name: page, exact: true })).toBeVisible();
-    // Android's back button: a page → the More list → Home → not handled (the app goes to the background).
-    await openPage(win, 'General');
-    await expect(win.getByRole('heading', { name: 'General', exact: true })).toBeVisible();
+    // every page sits in the sidebar; the settings are one entry there, opening a window of its own
+    for (const page of ['Remote control & find', 'Shared mouse & keyboard', 'Phone as webcam', 'Sound between devices', ...(process.platform === 'win32' ? [] : ['Phone apps', 'Phone screen mirroring']), 'Add a device', 'Devices & Mesh', 'Transfer history', 'Settings', 'About']) await expect(pageButton(win, page)).toBeVisible();
+    // Android's back button: the settings window closes → the page below it → Home → not handled (the app goes to the background).
+    await openPage(win, 'Settings');
+    for (const tab of ['General', 'Received files', 'Clipboard', 'No Wi-Fi']) await expect(win.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: new RegExp(`^${tab}`) })).toBeVisible();
     const back = () => win.evaluate(() => (window as unknown as { __mdBack: () => boolean }).__mdBack());
     expect(await back()).toBe(true);
-    await expect(win.getByRole('heading', { name: 'More', exact: true })).toBeVisible();
+    await expect(win.getByRole('dialog', { name: 'Settings' })).toHaveCount(0);
+    await expect(win.getByRole('heading', { name: 'Send to' })).toBeVisible();
     expect(await back()).toBe(true);
     await expect(win.locator('[data-tile="send"]')).toBeVisible();
     expect(await back()).toBe(false);
@@ -53,6 +54,7 @@ test('More has no Wi-Fi page: saved networks live in the Band Lock app now', asy
 });
 
 test('the PC offers Android Desk (phone desktop) on Home and on its own page', async () => {
+  test.skip(process.platform === 'win32', 'phone screen mirroring is not in the Windows app yet');
   const home = mkdtempSync(join(tmpdir(), 'md-e2e-'));
   const app = await electron.launch({ args: [MAIN], env: appEnv(home) });
   try {

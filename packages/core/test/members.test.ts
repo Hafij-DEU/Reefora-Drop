@@ -88,9 +88,9 @@ describe('MembershipStore.init / load', () => {
     expect(readFileSync(anchorFile(home), 'utf8')).toBe(spkiPem(m.rootPub));
     expect(JSON.parse(readFileSync(memFile(home), 'utf8'))).toEqual({ list: v1.list, sig: v1.sig });
     expect(Object.keys(JSON.parse(readFileSync(memFile(home), 'utf8'))).sort()).toEqual(['list', 'sig']);
-    expect(statSync(anchorFile(home)).mode & 0o777).toBe(0o600);
-    expect(statSync(memFile(home)).mode & 0o777).toBe(0o600);
-    expect(statSync(join(home, 'mesh')).mode & 0o777).toBe(0o700);
+    if (process.platform !== 'win32') expect(statSync(anchorFile(home)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(memFile(home)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(join(home, 'mesh')).mode & 0o777).toBe(0o700);
 
     const reloaded = await MembershipStore.load(home);
     expect(reloaded?.current()).toEqual(v1);
@@ -349,7 +349,7 @@ describe('MembershipStore.accept — rollback / fork / foreign-mesh (Review Focu
     expect(store.isTrusted(added.deviceId)).toBe(false);
     expect(store.accept(v2)).toBe('updated');
     expect(store.isTrusted(added.deviceId)).toBe(true);
-    expect(statSync(memFile(home)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(memFile(home)).mode & 0o777).toBe(0o600);
     const re = await MembershipStore.load(home);
     expect(re!.isTrusted(added.deviceId)).toBe(true);
     expect(re!.current()).toEqual(v2);

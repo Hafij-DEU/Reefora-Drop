@@ -1,9 +1,10 @@
 // The saved Google Drive queue: the Rust core (packages/core-rs/src/drive_queue.rs) and its TypeScript
 // fallback do the same, and the records the app holds are the ones that are saved.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanUp } from './clean-up.ts';
 import { engineKind } from '@meshdrop/core/src/engine-select.ts';
 import { DriveQueue, TsQueue, tsAfter, tsFolderAfter, type ChangeArgs, type Ended } from '../src/main/gdrive-queue.ts';
 import { GDriveManager, type GDriveTransfer } from '../src/main/gdrive.ts';
@@ -17,7 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  rmSync(dir, { recursive: true, force: true });
+  cleanUp(dir);
 });
 
 /** The same numbers every run. */

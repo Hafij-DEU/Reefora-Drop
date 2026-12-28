@@ -10,17 +10,21 @@ import { isPairLink, meshLink, pairLinkName } from '../links.ts';
 const MIN_PASSPHRASE = 10;
 const ROLE = { hub: mark('Hub (this PC keeps the mesh)'), member: mark('Member'), provisional: mark('Joining… (waiting for the hub)'), none: mark('Not in a mesh') } as const;
 
-function Recovery({ mode, run }: { mode: 'export' | 'import'; run: Run }) {
+function Recovery({ mode, run }: { mode: 'export' | 'import' | 'share'; run: Run }) {
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
   const mismatch = mode === 'export' && p2 !== '' && p1 !== p2;
-  const ok = p1.length >= MIN_PASSPHRASE && (mode === 'import' || p1 === p2);
+  const ok = p1.length >= MIN_PASSPHRASE && (mode !== 'export' || p1 === p2);
   const go = async () => {
     const path = mode === 'export' ? await window.meshdrop.pickSavePath('meshdrop-recovery.txt') : await window.meshdrop.pickOpenPath();
     if (!path) return;
     const r = await run(
-      () => (mode === 'export' ? window.meshdrop.exportRecovery(path, p1) : window.meshdrop.importRecovery(path, p1)),
-      mode === 'export' ? t('Recovery file saved. Keep it and the passphrase somewhere safe.') : t('Mesh restored: this PC is now the hub.'),
+      () => (mode === 'export' ? window.meshdrop.exportRecovery(path, p1) : window.meshdrop.importRecovery(path, p1, mode === 'share')),
+      mode === 'export'
+        ? t('Recovery file saved. Keep it and the passphrase somewhere safe.')
+        : mode === 'share'
+          ? t('This PC is in the mesh and can be its hub.')
+          : t('Mesh restored: this PC is now the hub.'),
     );
     if (r !== undefined || mode === 'export') {
       setP1('');
@@ -33,10 +37,75 @@ function Recovery({ mode, run }: { mode: 'export' | 'import'; run: Run }) {
         <input type="password" aria-label={t('Passphrase')} placeholder={t('Passphrase (at least {n} characters)', { n: MIN_PASSPHRASE })} value={p1} onChange={(e) => setP1(e.target.value)} />
         {mode === 'export' && <input type="password" aria-label={t('Repeat passphrase')} placeholder={t('Repeat passphrase')} value={p2} onChange={(e) => setP2(e.target.value)} />}
         <button disabled={!ok} onClick={() => void run(go)}>
-          {mode === 'export' ? t('Export recovery file') : t('Import recovery file')}
+          {mode === 'export' ? t('Export recovery file') : mode === 'share' ? t('Add this PC as a hub') : t('Import recovery file')}
         </button>
       </div>
       {mismatch && <p className="error-text">{t('The passphrases differ.')}</p>}
+    </div>
+  );
+}
+
+/** For a mesh whose hub is another PC, or the other system of a dual-boot PC. */
+function ShareHub({ run }: { run: Run }) {
+  return (
+    <div className="rcard">
+      <div className="rcard-head">
+        <div>
+          <h2>{t('Use this PC as a hub too')}</h2>
+          <p className="muted rcard-sub">
+            {t('Is your mesh on another PC, or on the other system of this PC (Ubuntu and Windows)? Export the recovery file there and choose it here. Both stay in the mesh, and whichever is on is the hub. Update Reefora Drop on both first.')}
+          </p>
+        </div>
+      </div>
+      <Recovery mode="share" run={run} />
+    </div>
+  );
+}
+
+function HubPriority({ state, run }: { state: AppState; run: Run }) {
+  const hubs = state.hub.hubs ?? [];
+  const lead = state.hub.role === 'hub' && state.hub.online;
+  const move = (i: number, by: number) => {
+    const ids = hubs.map((h) => h.deviceId);
+    [ids[i], ids[i + by]] = [ids[i + by]!, ids[i]!];
+    void run(() => window.meshdrop.setHubOrder(ids), t('Hub priority saved'));
+  };
+  return (
+    <div className="rcard">
+      <div className="rcard-head">
+        <div>
+          <h2>{t('Hub priority')}</h2>
+          <p className="muted rcard-sub">
+            {hubs.length > 1
+              ? t('The first PC that is on is the hub. When it is off, the next one takes over after a few seconds, and it hands back when the first one returns.')
+              : t('Only this PC can be the hub. To add another PC, or the other system of this PC, export the recovery file below and choose it there under Mesh → Use this PC as a hub too.')}
+          </p>
+        </div>
+      </div>
+      {hubs.length > 1 && (
+        <ol className="list hub-priority">
+          {hubs.map((h, i) => (
+            <li key={h.deviceId} className="row space" data-hub={h.deviceId}>
+              <span>
+                {i + 1}. <Peer text={h.alias} />{' '}
+                {h.self && <span className="badge">{t('This PC')}</span>}{' '}
+                <span className={`chip ${h.active ? 'ok' : ''}`}>{h.active ? t('Hub now') : h.online ? t('Ready') : t('Off')}</span>
+              </span>
+              {lead && (
+                <span className="row">
+                  <button disabled={i === 0} aria-label={t('Move {name} up', { name: h.alias })} title={t('Move {name} up', { name: h.alias })} onClick={() => move(i, -1)}>
+                    ↑
+                  </button>
+                  <button disabled={i === hubs.length - 1} aria-label={t('Move {name} down', { name: h.alias })} title={t('Move {name} down', { name: h.alias })} onClick={() => move(i, 1)}>
+                    ↓
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {hubs.length > 1 && !lead && <p className="muted">{t('Change the order on the PC that is the hub now.')}</p>}
     </div>
   );
 }
@@ -178,6 +247,8 @@ export function Mesh({ state, run }: { state: AppState; run: Run }) {
           </div>
         </div>
 
+        {!android && <ShareHub run={run} />}
+
         {!android && (
           <div className="rcard">
             <div className="rcard-head">
@@ -259,6 +330,9 @@ export function Mesh({ state, run }: { state: AppState; run: Run }) {
           ))}
         </ul>
       </div>
+
+      {!android && (hub.hubs ?? []).length > 0 && <HubPriority state={state} run={run} />}
+      {!android && hub.role === 'member' && (hub.hubs ?? []).length === 0 && <ShareHub run={run} />}
 
       {!android && isHub && state.reach && (
         <div className="rcard">

@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 enum { BACK, HOME, RECENTS, APPS, PORTRAIT, LANDSCAPE, SEPARATE,
        CLOSE, WINDOW_MIN, WINDOW_MAX, WINDOW_CLOSE, DOCK_APP = 100, PICKER_APP = 1000 };
@@ -15,7 +18,9 @@ enum { RAIL_WIDTH = 47, NAV_BAR_HEIGHT = 40, APP_STEP = 42, ICON_SIZE = 32 };
 static struct app_entry apps[MAX_APPS];
 static int app_count;
 static char catalog_state[24] = "loading";
-static struct stat catalog_stamp;
+/* Which version of the catalog was read: file, time, size. All zero before the first. */
+struct catalog_version { Uint64 file, time, size; };
+static struct catalog_version catalog_stamp;
 static Uint64 next_catalog_read;
 static bool picker_open;
 static int first_row;
@@ -112,15 +117,34 @@ portrait_now(void) {
     return orientation && !strcmp(orientation, "portrait");
 }
 
+static bool
+catalog_version(const char *path, struct catalog_version *out) {
+#ifdef _WIN32
+    // stat() on Windows has no file number and whole seconds only
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &data)) return false;
+    out->file = 1;
+    out->time = (Uint64) data.ftLastWriteTime.dwHighDateTime << 32 | data.ftLastWriteTime.dwLowDateTime;
+    out->size = data.nFileSizeLow;
+#else
+    struct stat stamp;
+    if (stat(path, &stamp)) return false;
+    out->file = stamp.st_ino;
+    out->time = stamp.st_mtime;
+    out->size = stamp.st_size;
+#endif
+    return true;
+}
+
 bool
 meshdrop_toolbar_tick(void) {
     const char *path = getenv("MESHDROP_TOOLBAR_APPS");
     Uint64 now = SDL_GetTicks64();
     if (!path || now < next_catalog_read) return false;
     next_catalog_read = now + 140;
-    struct stat stamp;
-    if (stat(path, &stamp) || (stamp.st_ino == catalog_stamp.st_ino
-            && stamp.st_mtime == catalog_stamp.st_mtime && stamp.st_size == catalog_stamp.st_size)) return false;
+    struct catalog_version stamp;
+    if (!catalog_version(path, &stamp) || (stamp.file == catalog_stamp.file
+            && stamp.time == catalog_stamp.time && stamp.size == catalog_stamp.size)) return false;
 
     FILE *file = fopen(path, "r");
     if (!file) return false;
@@ -505,7 +529,7 @@ meshdrop_toolbar_draw(SDL_Renderer *renderer) {
     SDL_GetWindowSize(window, &w, &h);
     if (!fits(w, h)) return;
     if (!font) {
-        if (!catalog_stamp.st_ino) apply_theme(getenv("MESHDROP_TOOLBAR_THEME"));
+        if (!catalog_stamp.file) apply_theme(getenv("MESHDROP_TOOLBAR_THEME"));
         font = make_font(renderer);
     }
     meshdrop_toolbar_tick();

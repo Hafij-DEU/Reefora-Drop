@@ -123,6 +123,8 @@ pub struct HubServerOptions {
     /// The mesh root key: this is the main hub. Without it, a relay hub.
     pub root_key: Option<Arc<EcdsaKeyPair>>,
     pub members: Arc<MembershipStore>,
+    /// The device's home, for hubs.json (the other PCs that can be the hub).
+    pub home: Option<std::path::PathBuf>,
     /// Invites this hub enforces; without it joins over the hub fail.
     pub invites: Option<Arc<Mutex<InviteBook>>>,
     /// Store for sessions sent to offline devices; without it they get 503 offline.
@@ -138,7 +140,8 @@ pub struct HubServerOptions {
     pub heartbeat: Duration,
     pub auth_timeout: Duration,
     pub relay_timeout: Duration,
-    /// online {deviceId}, offline {deviceId}, membership {s}, message {deviceId, m}.
+    /// online {deviceId}, offline {deviceId}, membership {s}, message {deviceId, m}, left {} (another
+    /// hub of this mesh revoked this device).
     pub on_event: Box<dyn Fn(Value) + Send + Sync>,
 }
 
@@ -148,6 +151,7 @@ impl HubServerOptions {
             id,
             root_key: None,
             members,
+            home: None,
             invites: None,
             held: None,
             hub_lan: Box::new(Vec::new),
@@ -691,6 +695,9 @@ impl HubServer {
             self.fail_relays_to(device_id);
             self.send_conn(prev, Out::Close(CLOSE_REPLACED));
         }
+        if let (Some(home), Some(true)) = (&self.o.home, m.get("lead").and_then(Value::as_bool)) {
+            crate::hubs::remember(home, device_id);
+        }
         let Ok(wsig) = canonical::sign_domain(HUB_AUTH_DOMAIN, format!("hub\0{device_id}\0{nonce}").as_bytes(), &self.o.id.key) else { return fail() };
         let mut welcome = json!({ "t": "welcome", "sig": wsig, "directory": self.directory() });
         if mv < members.version() {
@@ -1125,7 +1132,7 @@ impl HubServer {
     }
 
     /// Signs `list` (version and issuedAt set here), stores it and pushes it to every link.
-    fn publish(&self, mut list: Value) -> Result<Value> {
+    pub fn publish(&self, mut list: Value) -> Result<Value> {
         let root = self.require_root()?;
         list["version"] = json!(self.o.members.version() as u64 + 1);
         list["issuedAt"] = json!(now_ms());
@@ -1191,8 +1198,13 @@ impl HubServer {
 
     pub fn set_urls(&self, urls: &[String]) -> Result<Value> {
         let mut list = self.list();
+        let before: Vec<String> = list["hub"]["urls"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
         list["hub"]["urls"] = json!(urls);
-        self.publish(list)
+        let s = self.publish(list)?;
+        if let Some(home) = &self.o.home {
+            crate::hubs::urls_changed(home, &before, urls);
+        }
+        Ok(s)
     }
 
     /// Relay hub: a newer root-signed list arrived; hand it to every link.
@@ -1207,9 +1219,9 @@ impl HubServer {
     }
 
     /// A device presented a root-signed list at least as new as ours: merge it (members of either,
-    /// revocations of either, this device as the hub, any other hub id revoked) and sign it with a
-    /// version above both.
-    fn adopt_newer(&self, raw: &Value) {
+    /// revocations of either, this device as the hub) and sign it with a version above both. A hub that
+    /// does not share the mesh with this one is revoked.
+    pub fn adopt_newer(&self, raw: &Value) {
         let members = &self.o.members;
         let Some(root) = self.o.root_key.clone() else {
             // a relay hub cannot sign: it takes a newer root-signed list and passes it on
@@ -1229,40 +1241,32 @@ impl HubServer {
         }
         let me = self.o.id.device_id.as_str();
         let now = now_ms();
-        let mut revoked: Vec<(String, Value)> = Vec::new();
-        let rv = |l: &Value| l["revoked"].as_array().cloned().unwrap_or_default();
-        for r in rv(&mine).into_iter().chain(rv(&theirs)) {
-            let id = r["deviceId"].as_str().unwrap_or_default().to_string();
-            if id != me && !revoked.iter().any(|x| x.0 == id) {
-                revoked.push((id, r["revokedAt"].clone()));
+        let their_hub = theirs["hub"]["deviceId"].as_str().unwrap_or_default().to_string();
+        let known = self.o.home.as_deref().map(crate::hubs::known).unwrap_or_default();
+        if known.contains(&their_hub) && crate::hubs::is_revoked(&theirs, me) {
+            // the other hub removed this PC from the mesh: it leaves, it does not fight back
+            if matches!(members.accept(&parsed), Ok(Accept::Updated)) {
+                self.emit(json!({ "type": "left" }));
             }
+            return;
         }
-        for hub_id in [mine["hub"]["deviceId"].as_str().unwrap_or_default(), theirs["hub"]["deviceId"].as_str().unwrap_or_default()] {
-            if hub_id != me && !revoked.iter().any(|x| x.0 == hub_id) {
-                revoked.push((hub_id.to_string(), json!(now)));
-            }
-        }
-        let ms = |l: &Value| l["members"].as_array().cloned().unwrap_or_default();
-        let mut by_id: Vec<(String, Value)> = Vec::new();
-        for m in ms(&theirs).into_iter().chain(ms(&mine)) {
-            let id = m["deviceId"].as_str().unwrap_or_default().to_string();
-            if revoked.iter().any(|x| x.0 == id) || id == me {
-                continue;
-            }
-            let mut m = m.clone();
-            m["role"] = json!("member");
-            match by_id.iter_mut().find(|x| x.0 == id) {
-                Some(x) => x.1 = m,
-                None => by_id.push((id, m)),
-            }
-        }
-        let Some(mut me_entry) = ms(&mine).into_iter().find(|m| m["deviceId"] == me) else { return };
-        me_entry["role"] = json!("hub");
-        let mut list = mine.clone();
+        // Another hub that keeps this one as a member shares the mesh with it (hubs.rs). One that does
+        // not was made from a recovery file, in place of a lost hub: it and this one exclude each other.
+        let shared = their_hub == me || known.contains(&their_hub) || crate::hubs::is_member(&theirs, me);
+        let gone: Vec<(String, u64)> = if shared { vec![] } else { vec![(their_hub.clone(), now)] };
+        let Some(mut list) = crate::hubs::merge(&mine, &theirs, me, &gone) else { return };
         list["version"] = json!(tv.max(mv) as u64 + 1);
         list["issuedAt"] = json!(now);
-        list["members"] = Value::Array(by_id.into_iter().map(|x| x.1).chain(std::iter::once(me_entry)).collect());
-        list["revoked"] = Value::Array(revoked.into_iter().map(|(d, at)| json!({ "deviceId": d, "revokedAt": at })).collect());
+        let mine_urls: Vec<String> = mine["hub"]["urls"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
+        list["hub"]["urls"] = json!(match self.o.home.as_deref().filter(|_| shared && their_hub != me) {
+            Some(home) => {
+                crate::hubs::remember(home, &their_hub);
+                let own = crate::hubs::own_urls(home).unwrap_or(mine_urls);
+                crate::hubs::set_own_urls(home, &own);
+                crate::hubs::urls(&own, &theirs)
+            }
+            None => mine_urls,
+        });
         let Ok(s) = mesh::sign_list(&jv(&list), &root) else { return };
         if !matches!(members.accept(&s), Ok(Accept::Updated)) {
             return;

@@ -26,7 +26,7 @@ use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -43,6 +43,10 @@ const IDLE_REPROBE: Duration = Duration::from_secs(5 * 60);
 const REPROBE_TIMEOUT: Duration = Duration::from_millis(2000);
 const DEVICE_TYPES: [&str; 3] = ["desktop", "mobile", "headless"];
 const PULL_INTERVAL_MS: u64 = 60_000;
+/// Shared hubs: how often a PC that can be the hub looks at the others, and how long the hub must be
+/// away (or come later in the priority) before this PC takes over.
+const HUB_CHECK_MS: u64 = 5_000;
+const HUB_TAKEOVER_MS: u64 = 15_000;
 const INVITE_POLL: Duration = Duration::from_millis(1000);
 const PENDING_RETRY: Duration = Duration::from_millis(10_000);
 const INVITE_GROUP_USES: u32 = 20;
@@ -511,6 +515,9 @@ pub struct EngineOptions {
     pub hub_backoff_ms: Option<Vec<u64>>,
     pub hub_failback_ms: Option<u64>,
     pub hub_drain_ms: Option<u64>,
+    /// Shared hubs (hubs.rs): how often to look at the others, and how long the hub must be away.
+    pub hub_check_ms: Option<u64>,
+    pub hub_takeover_ms: Option<u64>,
     /// Re-probe paired devices this often and forget those that are gone (None: only on start).
     pub manual_reprobe_ms: Option<u64>,
     /// Poll the home folder every second for what the CLI wrote (invites, joins, hub requests).
@@ -589,6 +596,8 @@ impl EngineOptions {
             hub_backoff_ms: v.get("hubBackoffMs").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()),
             hub_failback_ms: v.get("hubFailbackMs").and_then(Value::as_u64),
             hub_drain_ms: v.get("hubDrainMs").and_then(Value::as_u64),
+            hub_check_ms: v.get("hubCheckMs").and_then(Value::as_u64),
+            hub_takeover_ms: v.get("hubTakeoverMs").and_then(Value::as_u64),
             manual_reprobe_ms: v.get("manualReprobeMs").and_then(Value::as_u64).filter(|ms| *ms > 0),
             cli_poll: v.get("cliPoll") != Some(&json!(false)),
             allow_loopback_hub_urls: v.get("allowLoopbackHubUrls").and_then(Value::as_bool).unwrap_or(false),
@@ -622,6 +631,16 @@ struct Running {
     join: Arc<JoinHandler>,
     /// The LAN guest server's port (0: none, its port was taken).
     guest_port: u16,
+}
+
+/// What a PC that can be the hub keeps in mind between two looks at the others (hub_tick).
+#[derive(Default)]
+struct HubWatch {
+    /// Since when this PC should be the hub: the hub is away, or comes after this PC in the priority.
+    due: Option<Instant>,
+    nudged: Option<Instant>,
+    nudges: u32,
+    restarting: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -661,8 +680,11 @@ pub struct Engine {
     trust: Arc<LiveTrust>,
     trust_source: Arc<EngineTrust>,
     mesh: MeshCell,
-    /// PKCS#8 of the mesh root key (the main hub only).
+    /// PKCS#8 of the mesh root key (only a PC that is or can be the main hub).
     root_key: Mutex<Option<Vec<u8>>>,
+    hub_watch: Mutex<HubWatch>,
+    /// Counts the stops the app asked for: a restart of our own never undoes one.
+    stops: AtomicU64,
     invites: Arc<Mutex<InviteBook>>,
     relay_store: Arc<RelayStore>,
     last_invite_secret: Mutex<String>,
@@ -745,6 +767,8 @@ impl Engine {
             },
             relay_store: Arc::new(RelayStore::new(&home)),
             root_key: Mutex::new(root_key),
+            hub_watch: Mutex::default(),
+            stops: AtomicU64::new(0),
             invites: Arc::new(Mutex::new(InviteBook::new(system_clock()))),
             last_invite_secret: Mutex::new(String::new()),
             last_pull: Mutex::new(HashMap::new()),
@@ -935,7 +959,8 @@ impl Engine {
         if let Some(listener) = bound {
             let mesh = self.mesh();
             let root = self.root_pair();
-            if let (Some(root), Some(m)) = (root, mesh.clone()) {
+            // another PC is the hub now: this one waits its turn as a member (hub_tick)
+            if let (Some(root), Some(m)) = (root, mesh.clone().filter(|m| m.hub().0 == self.id.device_id)) {
                 let h = self.make_hub(Some(root), m, port);
                 match h.listen_ingress(self.opts.hub_ingress_port.unwrap_or(crate::hub_server::DEFAULT_INGRESS_PORT)).await {
                     Ok(p) => ingress_port = p,
@@ -1013,6 +1038,15 @@ impl Engine {
             if self.mesh().is_some() {
                 self.start_client();
             }
+            let me = self.me.clone();
+            let every = Duration::from_millis(self.opts.hub_check_ms.unwrap_or(HUB_CHECK_MS));
+            r.tasks.lock().unwrap().push(tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(every).await;
+                    let Some(e) = me.upgrade() else { return };
+                    e.hub_tick().await;
+                }
+            }));
             let me = self.me.clone();
             let cli_poll = self.opts.cli_poll;
             r.tasks.lock().unwrap().push(tokio::spawn(async move {
@@ -1244,6 +1278,11 @@ impl Engine {
     /// Closes the server and discovery and aborts in-flight sends (they end 'cancelled' and stay in
     /// the outbox, resumable). Resolves once those sends have settled. Idempotent.
     pub async fn stop(&self) {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+        self.stop_now().await;
+    }
+
+    async fn stop_now(&self) {
         let _g = self.life.lock().await;
         let Some(r) = self.running.lock().unwrap().take() else { return };
         r.cancel.store(true, Ordering::SeqCst);
@@ -2436,6 +2475,13 @@ impl Engine {
     fn make_hub(&self, root: Option<Arc<ring::signature::EcdsaKeyPair>>, members: Arc<MembershipStore>, port: u16) -> Arc<HubServer> {
         let mut o = HubServerOptions::new(self.id.clone(), members);
         o.root_key = root;
+        o.home = Some(self.home.clone());
+        let me = self.me.clone();
+        o.on_event = Box::new(move |e| {
+            if let (true, Some(en)) = (e["type"] == "left", me.upgrade()) {
+                tokio::spawn(async move { en.leave_mesh().await });
+            }
+        });
         o.invites = Some(self.invites.clone());
         o.held = Some(Arc::new(crate::held::HeldStore::new(self.home.join("hub").join("held"), self.opts.held_quota_bytes, self.opts.held_ttl_ms, system_clock())));
         let me = self.me.clone();
@@ -2535,6 +2581,7 @@ impl Engine {
         if let Some(ms) = self.opts.hub_drain_ms {
             o.drain = Duration::from_millis(ms);
         }
+        o.lead = self.root_key.lock().unwrap().is_some();
         let client = HubClient::new(o);
         *r.client.lock().unwrap() = Some(client.clone());
         client.start();
@@ -2609,7 +2656,201 @@ impl Engine {
         }
         *self.mesh.write().unwrap() = None;
         let _ = std::fs::remove_dir_all(self.home.join("mesh"));
+        if self.root_key.lock().unwrap().take().is_some() {
+            crate::rootkey::forget_root_key(&self.home);
+            crate::hubs::forget_all(&self.home);
+        }
         self.mesh_event("revoked", json!({}));
+        if self.running().is_some_and(|r| r.hub.is_some()) {
+            self.restart_servers();
+        }
+    }
+
+    // ---- shared hubs (hubs.rs): PCs that hold the root key take turns, by priority ----
+
+    /// Restarts the servers in the role the list gives this device now.
+    fn restart_servers(&self) {
+        {
+            let mut w = self.hub_watch.lock().unwrap();
+            if w.restarting {
+                return;
+            }
+            *w = HubWatch { restarting: true, ..HubWatch::default() };
+        }
+        let (e, stops) = (self.arc(), self.stops.load(Ordering::SeqCst));
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await; // the links still get the new list
+            e.stop_now().await;
+            // a taken port right after closing it: try again, or this PC would stay silent
+            for _ in 0..20 {
+                if e.stops.load(Ordering::SeqCst) != stops || e.start().await.is_ok() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            e.hub_watch.lock().unwrap().restarting = false;
+            e.mesh_event("directory", json!({}));
+        });
+    }
+
+    /// The PCs that can be the hub, the first choice first.
+    fn hub_order(&self) -> Vec<String> {
+        let Some(m) = self.mesh() else { return vec![] };
+        crate::hubs::order(&m.current_json()["list"], &self.id.device_id, &crate::hubs::known(&self.home))
+    }
+
+    /// Signs and takes a list outside the hub server (this PC is not the hub, or stops being it).
+    fn sign_and_accept(&self, mut list: Value, above: f64) -> Result<Value> {
+        let (Some(m), Some(root)) = (self.mesh(), self.root_pair()) else { bail!("this device cannot be the hub") };
+        list["version"] = json!(above.max(m.version()) as u64 + 1);
+        list["issuedAt"] = json!(now_ms());
+        let s = crate::mesh::sign_list(&jv(&list), &root)?;
+        m.accept(&s)?;
+        self.mesh_event("membership", json!({ "version": m.version() as u64 }));
+        Ok(sv(&s))
+    }
+
+    /// One look at the mesh by a PC that holds the root key: hands the hub to a better one that is here,
+    /// takes it when the hub is away or comes later in the priority.
+    async fn hub_tick(&self) {
+        let Some(r) = self.running().filter(|r| r.serving) else { return };
+        let Some(mesh) = self.mesh() else { return };
+        if self.root_key.lock().unwrap().is_none() || self.hub_watch.lock().unwrap().restarting {
+            return;
+        }
+        let me = self.id.device_id.clone();
+        for p in self.peers_raw() {
+            if self.hub_order().contains(&p.announce.device_id) {
+                if let Ok(Some(l)) = crate::pairing::fetch_membership(&self.id, &p.announce.device_id, &p.host, p.announce.port).await {
+                    self.weigh_list(&l).await;
+                }
+            } else {
+                self.maybe_pull(&p).await;
+            }
+        }
+        if self.mesh().is_none() {
+            return; // it left
+        }
+        let hub = mesh.hub().0;
+        if (hub == me) != r.hub.is_some() {
+            self.restart_servers();
+            return;
+        }
+        let peers = self.peers_raw();
+        let here = |id: &str| peers.iter().any(|p| p.announce.device_id == id);
+        if let Some(h) = &r.hub {
+            self.nudge_strays(h, &r.discovery, &peers).await;
+            return;
+        }
+        let order = self.hub_order();
+        let linked = self.client().is_some_and(|c| c.linked_hub().as_deref() == Some(hub.as_str()));
+        let first = crate::hubs::before(&order, &me, &hub);
+        let better_here = order.iter().any(|h| *h != me && *h != hub && crate::hubs::before(&order, h, &me) && here(h));
+        let due = !self.lan_addrs(r.port).is_empty() && !better_here && (first || (!linked && !here(&hub)));
+        let wait = Duration::from_millis(self.opts.hub_takeover_ms.unwrap_or(HUB_TAKEOVER_MS));
+        {
+            let mut w = self.hub_watch.lock().unwrap();
+            if !due {
+                w.due = None;
+                return;
+            }
+            if w.due.get_or_insert_with(Instant::now).elapsed() < wait || self.inflight.count.load(Ordering::SeqCst) > 0 {
+                return; // not yet, or files are on their way: a restart would interrupt them
+            }
+        }
+        let list = mesh.current_json()["list"].clone();
+        if let Some(mut next) = crate::hubs::merge(&list, &list, &me, &[]) {
+            next["hub"]["urls"] = json!(crate::hubs::urls(&crate::hubs::own_urls(&self.home).unwrap_or_default(), &list));
+            if self.sign_and_accept(next, 0.0).is_ok() {
+                self.restart_servers();
+            }
+        }
+    }
+
+    /// Members on this network that are not linked here still wait for the hub before this one: they look
+    /// for a newer list only when a device shows up, so this one shows up again.
+    async fn nudge_strays(&self, hub: &Arc<HubServer>, discovery: &Discovery, peers: &[PeerInfo]) {
+        let online = hub.online();
+        let stray = peers.iter().any(|p| !online.contains(&p.announce.device_id) && self.mesh().is_some_and(|m| m.is_trusted(&p.announce.device_id)));
+        {
+            let mut w = self.hub_watch.lock().unwrap();
+            if !stray {
+                w.nudges = 0;
+                return;
+            }
+            // they look at one device once a minute at most; later on now and then
+            let every = Duration::from_secs(if w.nudges < 12 { 20 } else { 300 });
+            if w.nudged.is_some_and(|t| t.elapsed() < every) {
+                return;
+            }
+            w.nudged = Some(Instant::now());
+            w.nudges += 1;
+        }
+        discovery.nudge().await;
+    }
+
+    /// A list another device showed this PC, which holds the root key and so may have to act on it.
+    async fn weigh_list(&self, raw: &Value) {
+        let Some(mesh) = self.mesh() else { return };
+        let Ok(parsed) = canonical::parse(&raw.to_string()) else { return };
+        let Ok(theirs) = crate::mesh::verify_signed(&parsed, &mesh.anchor) else { return };
+        let theirs = sv(&theirs);
+        let cur = mesh.current_json();
+        let mine = cur["list"].clone();
+        let (tv, mv) = (theirs["version"].as_f64().unwrap_or(0.0), mesh.version());
+        if tv < mv || (tv == mv && raw["sig"] == cur["sig"]) {
+            return;
+        }
+        let me = self.id.device_id.as_str();
+        let their_hub = theirs["hub"]["deviceId"].as_str().unwrap_or_default().to_string();
+        let running = self.running().and_then(|r| r.hub.clone());
+        let Some(hub) = running.filter(|_| mesh.hub().0 == me) else {
+            if matches!(mesh.accept(&parsed), Ok(crate::members::Accept::Updated)) {
+                self.mesh_event("membership", json!({ "version": mesh.version() as u64 }));
+                if mesh.is_revoked(me) {
+                    self.leave_mesh().await;
+                } else if their_hub != me {
+                    crate::hubs::remember(&self.home, &their_hub);
+                }
+            }
+            return;
+        };
+        let known = crate::hubs::known(&self.home);
+        let shared = known.contains(&their_hub) || crate::hubs::is_member(&theirs, me);
+        let order = crate::hubs::order(&theirs, me, &known);
+        let here = self.peer(&their_hub).is_some();
+        if their_hub != me && shared && here && !crate::hubs::is_revoked(&theirs, me) && crate::hubs::before(&order, &their_hub, me) {
+            // a PC that comes first is here and is the hub: hand over, with what only this list has
+            if self.inflight.count.load(Ordering::SeqCst) > 0 {
+                return;
+            }
+            crate::hubs::remember(&self.home, &their_hub);
+            if crate::hubs::own_urls(&self.home).is_none() {
+                crate::hubs::set_own_urls(&self.home, &mesh.hub().1);
+            }
+            let Some(merged) = crate::hubs::merge(&mine, &theirs, &their_hub, &[]) else { return };
+            let next = if tv > mv && crate::hubs::same_devices(&merged, &theirs) { mesh.accept(&parsed).map(|_| raw.clone()) } else { self.sign_and_accept(merged, tv) };
+            if let Ok(s) = next {
+                hub.set_membership(&s);
+                self.restart_servers();
+            }
+            return;
+        }
+        hub.adopt_newer(raw);
+        self.mesh_event("membership", json!({ "version": mesh.version() as u64 }));
+    }
+
+    /// On the PC that is the hub now: who comes first, second… when several can be the hub.
+    pub fn set_hub_order(&self, wanted: &[String]) -> Result<Value> {
+        let hub = self.require_hub()?;
+        let (mut a, mut b) = (self.hub_order(), wanted.to_vec());
+        a.sort();
+        b.sort();
+        if a != b {
+            bail!("The list of hubs changed meanwhile: look at it again.");
+        }
+        let Some(m) = self.mesh() else { bail!("this device is not in a mesh") };
+        hub.publish(crate::hubs::reorder(&m.current_json()["list"], wanted))
     }
 
     /// While the hub is unreachable, a peer with a newer list version shares it over the LAN.
@@ -2618,7 +2859,8 @@ impl Engine {
             return;
         }
         let Some(mesh) = self.mesh() else { return };
-        if self.hub_online() {
+        let can_lead = self.root_key.lock().unwrap().is_some();
+        if self.hub_online() && !can_lead {
             return;
         }
         {
@@ -2627,6 +2869,12 @@ impl Engine {
                 return;
             }
             lp.insert(p.announce.device_id.clone(), now_ms());
+        }
+        if can_lead {
+            if let Ok(Some(l)) = crate::pairing::fetch_membership(&self.id, &p.announce.device_id, &p.host, p.announce.port).await {
+                self.weigh_list(&l).await;
+            }
+            return;
         }
         if let Ok("updated") = crate::pairing::pull_membership(&self.id, &mesh, &p.announce.device_id, &p.host, p.announce.port).await {
             self.mesh_event("membership", json!({ "version": mesh.version() as u64 }));
@@ -2993,7 +3241,26 @@ impl Engine {
             "urls": urls,
             "linkedTo": linked,
             "relayHub": r.as_ref().is_some_and(|r| r.relay_hub.is_some()),
+            "hubs": self.hubs_view(&hub_id),
         })
+    }
+
+    /// On a PC that can be the hub: all that can, the first choice first ([] elsewhere).
+    fn hubs_view(&self, now: &str) -> Vec<Value> {
+        if self.root_key.lock().unwrap().is_none() {
+            return vec![];
+        }
+        let members = self.mesh_members();
+        let dir = self.directory();
+        self.hub_order()
+            .into_iter()
+            .map(|id| {
+                let me = id == self.id.device_id;
+                let alias = members.iter().find(|m| m["deviceId"] == id.as_str()).map(|m| m["alias"].clone());
+                let online = me || self.peer(&id).is_some() || dir.iter().any(|d| d["deviceId"] == id.as_str() && d["online"] == true);
+                json!({ "deviceId": id, "alias": alias, "self": me, "active": id == now, "online": online })
+            })
+            .collect()
     }
 
     /// Hub only: the root key and current list, encrypted with `passphrase`.
@@ -3005,17 +3272,22 @@ impl Engine {
 
     /// Restores a mesh on a fresh home: this device becomes the hub, the old hub is revoked, and the
     /// list is re-signed with a higher version. Call before start().
-    pub fn import_recovery(&self, text: &str, passphrase: &str) -> Result<Value> {
+    /// `keep_hub`: the old hub stays. Both can be the hub from now on, the old one first (hubs.rs).
+    pub fn import_recovery(&self, text: &str, passphrase: &str, keep_hub: bool) -> Result<Value> {
         if self.running().is_some() {
             bail!("recovery: stop the engine first");
         }
-        if self.mesh().is_some() || crate::rootkey::has_root_key(&self.home) {
+        // a member may become a second hub of its own mesh; anything else needs a device without one
+        if (self.mesh().is_some() && !keep_hub) || crate::rootkey::has_root_key(&self.home) {
             bail!("recovery: this device is already in a mesh");
         }
         let (pem, signed) = crate::recovery::import(text, passphrase, false)?;
         let der = crate::identity::pem_decode("PRIVATE KEY", &pem)?;
         let root = crate::identity::key_from_pkcs8(&der)?;
         let old = sv(&signed)["list"].clone();
+        if keep_hub {
+            return self.share_hub(&der, &root, &old);
+        }
         let me = self.id.device_id.as_str();
         let now = now_ms();
         let old_hub = old["hub"]["deviceId"].as_str().unwrap_or_default().to_string();
@@ -3039,6 +3311,51 @@ impl Engine {
         let store = MembershipStore::init(&self.home, &anchor, &s)?;
         *self.mesh.write().unwrap() = Some(Arc::new(store));
         *self.root_key.lock().unwrap() = Some(der);
+        Ok(sv(&s))
+    }
+}
+
+impl Engine {
+    /// This PC gets the root key beside the hub it came from.
+    fn share_hub(&self, der: &[u8], root: &ring::signature::EcdsaKeyPair, old: &Value) -> Result<Value> {
+        let me = self.id.device_id.as_str();
+        let anchor = canonical::public_point(root).to_vec();
+        let old_hub = old["hub"]["deviceId"].as_str().unwrap_or_default().to_string();
+        let mesh = self.mesh();
+        let mut list = match &mesh {
+            Some(m) if m.anchor != anchor => bail!("recovery: this file is from another mesh"),
+            Some(m) => m.current_json()["list"].clone(),
+            None => old.clone(),
+        };
+        if crate::hubs::is_revoked(old, me) || crate::hubs::is_revoked(&list, me) {
+            bail!("recovery: this PC was removed from that mesh");
+        }
+        // last in the priority; the hub until the other one is seen (hub_tick)
+        let now = now_ms();
+        let mut members = list["members"].as_array().cloned().unwrap_or_default();
+        let added = members.iter().find(|m| m["deviceId"] == me).map(|m| m["addedAt"].clone()).unwrap_or(json!(now));
+        members.retain(|m| m["deviceId"] != me);
+        members.push(json!({ "deviceId": me, "alias": self.alias, "publicKeyPem": self.own_key_pem(), "role": "member", "addedAt": added }));
+        if mesh.is_none() {
+            for m in members.iter_mut() {
+                m["role"] = json!(if m["deviceId"] == me { "hub" } else { "member" });
+            }
+            list["hub"]["deviceId"] = json!(me);
+        }
+        list["members"] = Value::Array(members);
+        list["version"] = json!(list["version"].as_u64().unwrap_or(0) + 1);
+        list["issuedAt"] = json!(now);
+        let s = crate::mesh::sign_list(&jv(&list), root)?;
+        crate::rootkey::save_root_key(&self.home, der)?;
+        crate::hubs::set_own_urls(&self.home, &[]);
+        crate::hubs::remember(&self.home, &old_hub);
+        match mesh {
+            Some(m) => {
+                m.accept(&s)?;
+            }
+            None => *self.mesh.write().unwrap() = Some(Arc::new(MembershipStore::init(&self.home, &anchor, &s)?)),
+        }
+        *self.root_key.lock().unwrap() = Some(der.to_vec());
         Ok(sv(&s))
     }
 }

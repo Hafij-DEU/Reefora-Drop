@@ -35,7 +35,8 @@ esac
 }
 
 describe('Set up a phone (USB)', () => {
-  it('sets up ready phones and says what to do for the others', async () => {
+  // the fake adb is a shell script
+  it.skipIf(process.platform === 'win32')('sets up ready phones and says what to do for the others', async () => {
     const { adb, log } = fakeAdb();
     expect((await adbDevices(adb)).map((d) => d.state)).toEqual(['device', 'unauthorized', 'device']);
     const r = await setupPhones(adb);

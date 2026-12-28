@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { AppState, DeskWindowView, DeviceView, RemoteEvent } from '../../shared/api.ts';
 import type { Run } from '../App.tsx';
-import { KvmPc, KvmPhone } from '../components/Kvm.tsx';
+import { KvmPc, KvmPhone, sharesInput } from '../components/Kvm.tsx';
 import { WebcamPc, WebcamPhone } from '../components/Webcam.tsx';
 import { SoundView } from '../components/Sound.tsx';
 import { AndroidDeskView } from '../components/AndroidDesk.tsx';
@@ -20,9 +20,9 @@ const NOTE_PREVIEW = 3;
 const BELL_ICON = 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0';
 
 const ERRORS: Record<string, string> = {
-  'remote-off': mark('That PC does not allow this device yet: on the PC, open More → Remote and tick this device under "Devices that may control this PC".'),
+  'remote-off': mark('That PC does not allow this device yet: on the PC, open Settings and tick this device under "Devices that may control this PC".'),
   'input-unavailable': mark('The PC cannot take input right now.'),
-  unsupported: mark('That PC cannot do this yet: sound, camera and microphone need Reefora Drop on Linux for now.'),
+  unsupported: mark('That PC cannot do this: update Reefora Drop there.'),
   'not-playing': mark('The PC hears no Bluetooth audio from this phone now.'),
 };
 
@@ -597,7 +597,7 @@ export function KvmPage({ state, run }: { state: AppState; run: Run }) {
   if (state.platform === 'android') return <section><KvmPhone state={state} run={run} pcs={pcsOf(state)} /></section>;
   return (
     <section className="kvm-page">
-      {state.settings.kvm && state.kvm ? <KvmPc state={state} run={run} phones={phonesOf(state)} /> : <p className="muted">{t('Keyboard and mouse sharing is not available on this PC.')}</p>}
+      {state.settings.kvm && sharesInput(state) ? <KvmPc state={state} run={run} phones={phonesOf(state)} /> : <p className="muted">{t('Keyboard and mouse sharing is not available on this PC.')}</p>}
     </section>
   );
 }

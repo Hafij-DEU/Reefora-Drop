@@ -1,11 +1,12 @@
 // Google Drive as a folder in the file manager: in the Rust core (packages/core-rs/src/drive_mount.rs) and in
 // TypeScript, the same, against a Drive server on this computer.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanUp } from './clean-up.ts';
 import { engineKind } from '@meshdrop/core/src/engine-select.ts';
 import { coreAsync } from '@meshdrop/core/src/rust-engine.ts';
 import { GDriveManager } from '../src/main/gdrive.ts';
@@ -45,7 +46,7 @@ describe.each(engineKind() === 'rust' ? ['core', 'typescript'] : ['typescript'])
   });
   afterEach(() => {
     drive.stop();
-    rmSync(dir, { recursive: true, force: true });
+    cleanUp(dir);
   });
 
   const put = (name: string, text: string) => {
@@ -85,8 +86,8 @@ describe.each(engineKind() === 'rust' ? ['core', 'typescript'] : ['typescript'])
       'Work/dir/b.txt': 'two', 'Work/dir/b (2).txt': 'two, changed', 'Work/dir/new.txt': 'four', 'Work/dir/in/c.txt': 'three',
       'Work/dir (2)/b.txt': 'two, changed', 'Work/dir (2)/new.txt': 'four', 'Work/dir (2)/in/c.txt': 'three',
     });
-    symlinkSync('a.txt', join(dir, 'link'));
-    expect(await refused(paste({ paths: ['link'] }))).toContain('is a link or special file');
+    if (process.platform !== 'win32') symlinkSync('a.txt', join(dir, 'link')); // needs extra rights on Windows
+    if (process.platform !== 'win32') expect(await refused(paste({ paths: ['link'] }))).toContain('is a link or special file');
     expect(await refused(paste({ paths: ['a.txt'], destination: ['None'] }))).toBe('Drive folder “None” is missing or ambiguous.');
     expect(await refused(paste({ paths: ['a.txt', 'dir/../a.txt'] }))).toBe('Choose source items with distinct names.');
   });
@@ -110,6 +111,26 @@ describe.each(engineKind() === 'rust' ? ['core', 'typescript'] : ['typescript'])
     await queued;
     for (let i = 0; i < 100 && drive.getPublicState().transfers.some((t) => t.status === 'active'); i++) await new Promise((r) => setTimeout(r, 25));
     expect(existsSync(join(dir, 'late.txt'))).toBe(true);
+  });
+
+  it('takes the changes made in Windows\' Explorer', async () => {
+    const work = server.add('Work', 'root');
+    const old = server.add('a.txt', work.id, Buffer.from('old'));
+    put('a.txt', 'new text');
+    put('b.txt', 'b');
+    await drive.explorerChange({ op: 'put', path: ['Work', 'b.txt'], file: join(dir, 'b.txt') });
+    await drive.explorerChange({ op: 'mkdir', path: ['Work', 'in'] });
+    await drive.explorerChange({ op: 'mkdir', path: ['Work', 'in'] });
+    expect(server.nodes.filter((n) => n.name === 'in')).toHaveLength(1);
+    await drive.explorerChange({ op: 'put', path: ['Work', 'a.txt'], file: join(dir, 'a.txt') });
+    expect(server.onDrive()).toEqual({ 'Work/a.txt': 'new text', 'Work/b.txt': 'b' });
+    // the same file, so that its links stay
+    expect(server.nodes.find((n) => n.name === 'a.txt')!.id).toBe(old.id);
+    await drive.explorerChange({ op: 'move', path: ['Work', 'b.txt'], to: ['Work', 'in', 'c.txt'] });
+    await drive.explorerChange({ op: 'delete', path: ['Work', 'a.txt'] });
+    expect(server.onDrive()).toEqual({ 'Work/in/c.txt': 'b' });
+    await expect(drive.explorerChange({ op: 'delete', path: [] })).rejects.toThrow('stays');
+    expect(existsSync(join(dir, 'a.txt'))).toBe(true);
   });
 
   it('moves, copies and trashes on Drive itself', async () => {

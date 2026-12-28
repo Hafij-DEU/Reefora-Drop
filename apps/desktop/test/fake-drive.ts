@@ -64,8 +64,9 @@ export async function fakeDrive() {
       return json(view(n));
     }
     if (req.method === 'PATCH') {
-      if (state.refuseTrash) return json({}, 403);
-      state.nodes.find((n) => n.id === last)!.trashed = true;
+      const change = JSON.parse(body.toString()) as { trashed?: boolean; name?: string };
+      if (change.trashed && state.refuseTrash) return json({}, 403);
+      Object.assign(state.nodes.find((n) => n.id === last)!, change);
       return json({});
     }
     const f = JSON.parse(body.toString()) as { name: string; parents: string[] };

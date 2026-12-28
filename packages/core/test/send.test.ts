@@ -28,8 +28,8 @@ describe('buildManifest', () => {
     writeFileSync(join(root, 'a.txt'), 'alpha');
     writeFileSync(join(root, 'sub', 'deep', 'b.bin'), Buffer.alloc(3, 7));
     writeFileSync(join(root, 'zero'), '');
-    symlinkSync(join(root, 'a.txt'), join(root, 'link-to-file'));
-    symlinkSync(join(root, 'sub'), join(root, 'link-to-dir'));
+    if (process.platform !== 'win32') symlinkSync(join(root, 'a.txt'), join(root, 'link-to-file'));
+    symlinkSync(join(root, 'sub'), join(root, 'link-to-dir'), 'junction');
     const single = join(src, 'single.json');
     writeFileSync(single, '{}');
 
@@ -266,7 +266,7 @@ describe('sendTo', () => {
     });
     const r = await sendTo(a!.id, b!.target(), [{ kind: 'file', srcPath: file }], { outbox });
     expect(r.status).toBe('done');
-    expect(seen!.mode).toBe(0o600);
+    if (process.platform !== 'win32') expect(seen!.mode).toBe(0o600);
     expect(seen!.entry).toMatchObject({ sessionId: r.sessionId, offer: { sessionId: r.sessionId, from: a!.id.deviceId } });
     expect(typeof seen!.entry.ctxExport).toBe('string');
     expect(readdirSync(a!.outboxDir).filter((n) => n.endsWith('.json'))).toEqual([]);

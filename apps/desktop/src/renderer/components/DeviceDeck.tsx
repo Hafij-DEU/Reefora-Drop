@@ -9,6 +9,7 @@ import type { Run } from '../App.tsx';
 import { mark, t } from '../i18n.ts';
 import { fmtBytes } from '../format.ts';
 import { Peer } from './Peer.tsx';
+import { sharesInput } from './Kvm.tsx';
 
 export type TileId = 'allow' | 'send' | 'webcam' | 'mic' | 'flip' | 'phoneSound' | 'pcSound' | 'btAudio' | 'kvm' | 'control' | 'desk' | 'extendo' | 'ring';
 
@@ -80,7 +81,6 @@ export type DeckFilter = TileId[] | undefined;
 
 /** A device that can be a PC for these purposes (the type is known only while it announces itself). */
 const isPc = (d: DeviceView) => d.deviceType === 'desktop' || d.deviceType === 'headless' || (!d.deviceType && d.role !== 'hub');
-const WINDOWS = /Windows NT/.test(navigator.userAgent);
 
 /**
  * Starts or stops one of the phone's media on the PC from the PC's side. Needs the next engine
@@ -167,8 +167,8 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
       const st = live(kinds);
       add(id, {
         on: !!st,
-        ready: !!st || (!!ask && !away && !WINDOWS),
-        note: st ? undefined : WINDOWS ? t('Linux only') : away ? awayNote : ask ? undefined : notYet,
+        ready: !!st || (!!ask && !away),
+        note: st ? undefined : away ? awayNote : ask ? undefined : notYet,
         tap: () =>
           run(async () => {
             if (!st) return ask!(d.deviceId, kind, true);
@@ -185,12 +185,12 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
     const out = live(['sound-out', 'audio']);
     add('pcSound', {
       on: !!out,
-      ready: !!out || (!away && !WINDOWS),
-      note: out ? undefined : WINDOWS ? t('Linux only') : away ? awayNote : undefined,
+      ready: !!out || !away,
+      note: out ? undefined : away ? awayNote : undefined,
       tap: () => run(() => (out ? window.meshdrop.streamStop(out.id) : window.meshdrop.streamStart!(d.deviceId, 'sound'))),
     });
     const k = s.kvm;
-    if (k && state.kvm) {
+    if (k && state.kvm && sharesInput(state)) {
       const target = k.targets.find((x) => x.deviceId === d.deviceId);
       const on = !!target && target.side !== 'off';
       add('kvm', {
@@ -211,7 +211,7 @@ function tilesFor(state: AppState, run: Run, d: DeviceView, ringing: boolean, se
       });
     }
     const adbFirst = (state.kvm?.adb ?? []).find((x) => x.state === 'device')?.serial;
-    if (!WINDOWS && window.meshdrop.deskLaunch) {
+    if (window.meshdrop.deskLaunch) {
       add('desk', {
         ready: !!adbFirst,
         note: adbFirst ? undefined : t('Needs ADB'),
@@ -406,7 +406,7 @@ export function DeviceControlView({ state, run, device, onBack }: { state: AppSt
   const away = device.reach === 'offline';
   const reach = away ? t('Away') : device.reach === 'bt' ? t('Bluetooth') : device.reach === 'lan' ? t('Nearby') : t('Online');
   const pc = isPc(device);
-  const canQs = !android && !WINDOWS && !!window.meshdrop.phoneQuickSetting && !pc;
+  const canQs = !android && !!window.meshdrop.phoneQuickSetting && !pc;
 
   const read = useCallback(() => {
     if (!serial || !window.meshdrop.phoneQuickState) return;

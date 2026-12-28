@@ -63,7 +63,8 @@ describe('GNOME shortcut', () => {
 });
 
 describe('Files right-click script', () => {
-  it('passes the selection to the app after --send, quoting a path with spaces and quotes', () => {
+  // a GNOME Files script
+  it.skipIf(process.platform === 'win32')('passes the selection to the app after --send, quoting a path with spaces and quotes', () => {
     const d = mkdtempSync(join(tmpdir(), 'md-naut-'));
     try {
       const bin = join(d, "it's me.sh");

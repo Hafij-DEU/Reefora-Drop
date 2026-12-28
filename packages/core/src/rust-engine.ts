@@ -636,8 +636,12 @@ export class RustEngine extends EventEmitter {
     return this.#sync('exportRecovery', { passphrase });
   }
 
-  importRecovery(text: string, passphrase: string): Promise<SignedMembership> {
-    return this.#async('importRecovery', { text, passphrase });
+  importRecovery(text: string, passphrase: string, keepHub = false): Promise<SignedMembership> {
+    return this.#async('importRecovery', { text, passphrase, keepHub });
+  }
+
+  setHubOrder(order: string[]): Promise<SignedMembership> {
+    return this.#async('setHubOrder', { order });
   }
 
   // ---- app messages and live streams (M10, M10b) ----------------------------------------------------

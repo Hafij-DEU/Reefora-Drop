@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -29,13 +29,14 @@ describe('SettingsStore', () => {
     const defaults = defaultSettings({ alias: 'pc', inbox: dir });
     new SettingsStore(file, defaults).set({ alias: 'Laptop ✓', notifications: false });
     expect(new SettingsStore(file, defaults).get()).toMatchObject({ alias: 'Laptop ✓', notifications: false });
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it('refuses an inbox it cannot write and keeps the old one', () => {
     const dir = tmpDir();
+    writeFileSync(join(dir, 'a-file'), '');
     const s = new SettingsStore(join(dir, 's.json'), defaultSettings({ alias: 'pc', inbox: dir }));
-    expect(() => s.set({ inbox: '/proc/forbidden' })).toThrow(SettingsError);
+    expect(() => s.set({ inbox: process.platform === 'win32' ? join(dir, 'a-file', 'forbidden') : '/proc/forbidden' })).toThrow(SettingsError);
     expect(() => s.set({ inbox: 'relative/path' })).toThrow(SettingsError);
     expect(s.get().inbox).toBe(dir);
     expect(s.set({ inbox: join(dir, 'new', 'inbox') }).inbox).toBe(join(dir, 'new', 'inbox')); // creatable

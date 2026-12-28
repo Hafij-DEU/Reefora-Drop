@@ -29,7 +29,8 @@ const alive = (pid: number) => {
 };
 
 describe('mediaPipe', () => {
-  it('kills a helper that ignores SIGTERM', async () => {
+  // a shell script and Unix signals
+  it.skipIf(process.platform === 'win32')('kills a helper that ignores SIGTERM', async () => {
     // a stuck pw-cat blocks SIGTERM while its PipeWire loop hangs
     const h = helper('trap "" TERM; exec sleep 30');
     const p = mediaPipe('sh', h.args, 'in', { killAfterMs: 200 });
@@ -39,7 +40,8 @@ describe('mediaPipe', () => {
     await expect.poll(() => alive(pid), { timeout: 3000 }).toBe(false);
   });
 
-  it('stops a helper that stops reading its input', async () => {
+  // a shell script and Unix signals
+  it.skipIf(process.platform === 'win32')('stops a helper that stops reading its input', async () => {
     const h = helper('exec sleep 30');
     const p = mediaPipe('sh', h.args, 'in', { stallMs: 300 });
     const exited = vi.fn();

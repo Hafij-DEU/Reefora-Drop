@@ -400,13 +400,21 @@ async fn dav(a: &Value) -> Result<Value> {
         }
     }
     let kind = |f: &Value| f["mimeType"].as_str().filter(|m| !m.is_empty()).unwrap_or("application/octet-stream").to_owned();
+    // for programs that keep a copy: a file of the same size may be another one
+    let changed = |f: &Value| {
+        let digits: String = f["modifiedTime"].as_str().unwrap_or("").split('.').next().unwrap_or("").chars().filter(char::is_ascii_digit).collect();
+        match crate::x509::der_time(0x18, format!("{digits}Z").as_bytes()) {
+            Ok(s) if digits.len() == 14 && s >= 0 => format!("<D:getlastmodified>{}</D:getlastmodified>", httpdate::fmt_http_date(std::time::UNIX_EPOCH + std::time::Duration::from_secs(s as u64))),
+            _ => String::new(),
+        }
+    };
     match method {
         "PROPFIND" => {
             let entry = |href: &str, f: &Value| {
                 let props = if is_folder(f) {
                     "<D:resourcetype><D:collection/></D:resourcetype>".into()
                 } else {
-                    format!("<D:resourcetype/><D:getcontentlength>{}</D:getcontentlength><D:getcontenttype>{}</D:getcontenttype>", f["size"], xml(f["mimeType"].as_str().unwrap_or("")))
+                    format!("<D:resourcetype/><D:getcontentlength>{}</D:getcontentlength><D:getcontenttype>{}</D:getcontenttype>{}", f["size"], xml(f["mimeType"].as_str().unwrap_or("")), changed(f))
                 };
                 let name = xml(f["name"].as_str().unwrap_or(""));
                 format!("<D:response><D:href>{}</D:href><D:propstat><D:prop><D:displayname>{name}</D:displayname>{props}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>", xml(href))

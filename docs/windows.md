@@ -20,25 +20,25 @@ engine, pairing in both directions, a folder received unchanged, uninstall.
 
 **There, but never used by hand on Windows 11.** Everything in [section 4](#4-test-what-is-there).
 
-**Missing on Windows.** The Linux version uses Linux-only parts for these:
+**Added after 0.17.0, released in 0.18.0.** Built and tested as far as one PC without a phone allows; see
+[section 7](#7-results) for what was tested and what still needs a phone: A1 to A5, B2, B3, C1 and the metered part of D2. The
+native parts are one Rust program, `apps/desktop/native/win-helper`, started through `src/main/win-helper.ts`.
+Also B1 (Android Desk), C2 to C4 and D1 to D3. Two more native parts belong to them: `native/second-screen` (now also for
+Windows) and `native/win-camera`, the file that Windows' camera service loads.
+
+**Needs something from the user on Windows:**
+
+| Feature | Needs | Task |
+|---|---|---|
+| Phone apps, Phone screen mirroring | scrcpy on the PC, until the owner decides about putting it into the installer | [B1](#b1-phone-apps-and-phone-screen-mirroring) |
+| Phone as microphone | a virtual sound cable, for example VB-CABLE | [C3](#c3-phone-as-microphone) |
+| Second screen as an extra monitor (mirroring needs nothing) | a virtual display driver, for example Parsec's | [C4](#c4-second-screen) |
+
+**Missing on Windows.**
 
 | Feature | Linux uses | Task |
 |---|---|---|
-| List of adb phones, pairing for wireless debugging | created together with keyboard sharing (evdev) | [A1](#a1-adb-phones-and-wireless-debugging) |
-| Reconnect to a wirelessly paired phone | the helper, or a Python script | [A2](#a2-reconnect-paired-phones) |
-| Phone messages, Phone calls, quick settings of the phone | adb; only hidden on Windows | [A3](#a3-phone-messages-calls-and-quick-settings) |
-| Open the matching PC app from a phone notification | `.desktop` files, `gtk-launch` | [A4](#a4-open-the-pc-app-of-a-phone-notification) |
-| Copy several files in Explorer and send the clipboard | only the first file is read | [A5](#a5-several-files-from-the-clipboard) |
-| Phone apps, Phone screen mirroring | own scrcpy build, helper process | [B1](#b1-phone-apps-and-phone-screen-mirroring) |
-| Media keys and the media panel control the phone's music | MPRIS over D-Bus | [B2](#b2-phone-music-in-windows-media-controls) |
-| Shared mouse and keyboard | `/dev/input` (evdev) | [B3](#b3-shared-mouse-and-keyboard) |
-| Sound between phone and PC | PipeWire | [C1](#c1-sound-between-devices) |
-| Phone as webcam | PipeWire virtual camera | [C2](#c2-phone-as-webcam) |
-| Phone as microphone | PipeWire virtual source | [C3](#c3-phone-as-microphone) |
-| Second screen | GNOME (Mutter) and PipeWire | [C4](#c4-second-screen) |
-| Bluetooth links | BlueZ | [D1](#d1-bluetooth-links) |
-| Hotspot, tethering guard, no uploads on a metered network | NetworkManager | [D2](#d2-hotspot-and-metered-networks) |
-| Devices and Google Drive as a folder in the file manager | GVfs (`dav://`), FUSE | [D3](#d3-devices-and-google-drive-in-explorer) |
+| Never using a joined hotspot's mobile data | NetworkManager routes; Windows asks for an administrator | [D2](#d2-hotspot-and-metered-networks) |
 | Phone sign-in on the lock screen | PAM and GDM | [E1](#e1-phone-sign-in) |
 | Add-ons (Xiaomi ShareMe) | separate Debian packages | [E2](#e2-add-ons) |
 
@@ -89,6 +89,10 @@ engine, pairing in both directions, a folder received unchanged, uninstall.
    ```
 
    Open a new terminal, then check that `node --version` starts with v24 (or newer) and that `adb version` answers.
+   With Node 26 (what `OpenJS.NodeJS.LTS` installs today) `pnpm install` leaves Electron 42.1 without its program: the
+   download is checked, but unpacking stops without a message. If `node_modules\electron\dist\electron.exe` is missing,
+   unpack the zip from `%LOCALAPPDATA%\electron\Cache` into `node_modules\electron\dist` with `tar -xf` and write
+   `electron.exe` (no line end) into `node_modules\electron\path.txt`. Node 24 is the version the project is made for.
 3. **Use a copy of its own.** Do not build in the folder that Linux uses: `node_modules` and `target` from Linux do not
    work on Windows, and a build there would break them for Linux.
 
@@ -130,9 +134,11 @@ pnpm --filter @meshdrop/desktop test
 pnpm --filter @meshdrop/desktop e2e
 ```
 
-- [ ] The Rust tests pass. GitHub runs them on Windows for every release.
-- [ ] The others have not been run on a real Windows PC. Sort each failure: a Windows bug (fix it), or a test that needs
-      Linux (skip it on Windows and say why). Some use shell scripts as a fake `adb` or `nmcli`, `openssl`, or Unix signals.
+- [x] The Rust tests pass. GitHub runs them on Windows for every release.
+- [x] The others run on Windows too. Those that need Linux (shell scripts as a fake `adb` or `nmcli`, `openssl`, Unix
+      signals) are skipped there, each with its reason. `cargo test` in `apps\desktop\native\win-helper` is new.
+- [ ] Give them a quiet PC: beside another heavy build even an empty Electron app needed 30 s to start and quit, and
+      end-to-end tests ran out of time without any failed check. Run those one after the other (`--workers=1`).
 - [ ] Known before this work, on Linux too: 18 desktop tests fail (`cliphelper`, `i18n`, `controller` M14,
       `gdrive-large-queue`, `netman`, `phonesetup`) and `pnpm typecheck` reports old errors in `adpcm.ts`,
       `controller.ts`, `main.ts` and `ReleaseNotes.tsx`. Do not add new ones.
@@ -203,6 +209,8 @@ In this order. Group A needs no driver and gives the most for the least work.
 
 #### A1. adb phones and wireless debugging
 
+**State:** Built. Not yet tried with a phone.
+
 - **Problem:** `controller.ts` creates the keyboard-sharing part only when there is a Linux capture script. That same part
   also lists the adb phones and pairs them, so on Windows `state.kvm` is missing and with it both.
 - **Do:** create it on Windows too, without the capture. Hide the keyboard parts of `Kvm.tsx` when there is no capture;
@@ -214,17 +222,23 @@ In this order. Group A needs no driver and gives the most for the least work.
 
 #### A2. Reconnect paired phones
 
+**State:** Built: uses `adb mdns services`, which works on Windows without a helper. Not yet tried with a phone.
+
 - **Do:** `main.ts` starts `startWirelessAdbReconnect` only on Linux. `wifi-adb.ts` falls back to `/usr/bin/python3`: on
   Windows use the Rust helper from A1.
 - **Done when:** a paired phone comes back by itself after a restart of the PC and after the phone's port changed.
 
 #### A3. Phone messages, calls and quick settings
 
+**State:** Built. Not yet tried with a phone.
+
 - **Do:** these run through adb in `engines.ts`, which has a TypeScript way without the Linux helper. Remove the Windows
   switches in `App.tsx` and `DeviceDeck.tsx`, then test each command on a real phone. Needs A1 for the list of phones.
 - **Done when:** recent calls and messages show, a number can be dialled, a message can be sent, quick settings switch.
 
 #### A4. Open the PC app of a phone notification
+
+**State:** Built. Not yet tried with a real notification.
 
 - **Do:** `main.ts` passes an empty list for Windows to `pcAppFor` and `phoneAppsView`. Give them the installed apps:
   `listStartMenuApps` in `windows.ts`, plus Store apps (`Get-StartApps`). Start them with `shell.openPath`, or
@@ -233,12 +247,16 @@ In this order. Group A needs no driver and gives the most for the least work.
 
 #### A5. Several files from the clipboard
 
+**State:** Built (`packages/core-rs/src/winclip.rs`). Not yet tried from Explorer.
+
 - **Do:** `readClipboardFiles` reads `FileNameW`, which names only the first file. Read the whole `CF_HDROP` list in Rust
   (`DragQueryFileW`). Test the other direction with several files too (`writeClipboardFilesWin`).
 
 ### Group B: medium, no driver
 
 #### B1. Phone apps and phone screen mirroring
+
+**State:** Built, with a scrcpy that is on the PC already. Not in the installer: the owner decides. Not yet tried with a phone.
 
 - **Do:** bundle the official Windows build of scrcpy under `resources\engines\android-desk` with its licence and a
   pinned SHA-256. `findBundled` in `engines.ts` returns nothing on Windows: let it find `scrcpy.exe`. Start with the plain
@@ -249,11 +267,15 @@ In this order. Group A needs no driver and gives the most for the least work.
 
 #### B2. Phone music in Windows' media controls
 
+**State:** Built and tried with a made-up song. Not yet tried with a phone.
+
 - **Do:** a small Rust helper with `SystemMediaTransportControls` in place of MPRIS (`phone_media.rs`). `syncPhoneMusic`
   in `main.ts` talks to it in JSON lines, as on Linux.
 - **Done when:** title, artist and picture show in the Windows media panel, and the media keys control the phone.
 
 #### B3. Shared mouse and keyboard
+
+**State:** Built and tried with made-up input on one screen. Not yet tried with a phone, two screens, or the lock screen.
 
 - **Do:** a capture helper with the same JSON lines as `kvm_capture.rs`, using low-level hooks (`WH_MOUSE_LL`,
   `WH_KEYBOARD_LL`) and Raw Input for movement. While a phone has the mouse, swallow the input on the PC.
@@ -268,12 +290,17 @@ Look at each one's comment for the exact sound and picture format.
 
 #### C1. Sound between devices
 
+**State:** Built and tried with a tone for some seconds. Not yet tried with a phone, for 30 minutes, or while headphones are plugged in.
+
 - **Do:** a Rust helper with WASAPI. PC to phone: loopback capture. Phone to PC: normal playback. Both 48 kHz, 16 bit,
   stereo, converted when the sound card runs at another rate. No driver is needed.
 - **Done when:** both directions run for 30 minutes over TCP, UDP and Ultra without gaps or growing delay, also when the
   headphones are plugged in and the default device changes.
 
 #### C2. Phone as webcam
+
+**State:** Built (`native/win-camera`, `camera.rs`) and tried with made-up pictures up to Windows' own reader. The installer
+registers it. Registered, a browser (Electron) shows its pictures at 30 a second. Not yet tried in a call app or with a phone. Check: `scripts/check-camera-win.cjs`.
 
 - **Do:** the Windows 11 virtual camera (`MFCreateVirtualCamera`, build 22000 and newer). The media source is a COM DLL
   that Windows' camera service loads, so the installer registers it for all users and puts it into Program Files.
@@ -282,11 +309,15 @@ Look at each one's comment for the exact sound and picture format.
 
 #### C3. Phone as microphone
 
+**State:** Built for a virtual cable that is installed. Not yet tried with one: this PC has none.
+
 - **Problem:** a virtual microphone needs a signed audio driver. Windows has no function for it without one.
 - **Do:** support a virtual audio cable that the user has installed (send the phone's sound to its input). Explain it in
   the app. An own driver costs a certificate and Microsoft's signature: only if the owner wants it.
 
 #### C4. Second screen
+
+**State:** Built. Mirroring and an extra monitor (Parsec's driver) tried with a simulated tablet. Not yet with a real one.
 
 - **Do:** `native/second-screen/src/backend/mod.rs` already names Windows parts (`parsec`, `vdd`), but their files are not
   there. Write `backend/windows.rs`: capture with Desktop Duplication or Windows Graphics Capture, input with
@@ -301,6 +332,8 @@ Look at each one's comment for the exact sound and picture format.
 
 #### D1. Bluetooth links
 
+**State:** Built with Winsock (`bluetooth.rs`). It listens and lists paired phones here. Nothing sent with a phone yet.
+
 - **Do:** RFCOMM through `Windows.Devices.Bluetooth.Rfcomm` or Winsock (`AF_BTH`), with the same service ID and JSON lines
   as `bluetooth.rs`. Check first that the phone side can connect to Windows with it.
 - **Done when:** a file and the clipboard go both ways with Wi-Fi off on both devices.
@@ -310,8 +343,15 @@ Look at each one's comment for the exact sound and picture format.
 - **Do:** hotspot with `NetworkOperatorTetheringManager`, joining with the WLAN API. Never print a Wi-Fi password.
   "Only on Wi-Fi" in Google Drive: `isOnMeteredOrCellular` in `gdrive.ts` always says no on Windows; read
   `ConnectionCost` instead. This last part is small and useful: do it first.
+- **State:** built (`netman.rs`). Reading the network is tried; starting, joining and stopping are not, because they change this
+  PC's Wi-Fi. "Never use the phone's mobile data" is hidden on Windows: changing routes needs an administrator.
 
 #### D3. Devices and Google Drive in Explorer
+
+**State:** Built with the Cloud Files API (`files.rs`, `src/main/explorer.ts`), because Windows' WebDAV client stops at 50 MB.
+Tried with a simulated phone (1 GB both ways) and a simulated Google Drive. Not yet with a real phone or Drive.
+Checks: `node scripts/check-explorer-win.ts`, and `explorer-win.test.ts` with `REEFORA_EXPLORER_TEST=1`.
+A folder's list is read again when it is opened, at most every 5 seconds. A file is deleted here only when the other side has it.
 
 - **Do:** the app already serves both as WebDAV on 127.0.0.1. Find out whether Windows' WebClient service can open them as
   a network drive. It refuses files above 50 MB by default and is slow; do not change that limit for the user. If it is
@@ -356,6 +396,13 @@ Add a line for every test and every finished task.
 | Date | Version | Test or task | Windows build | Result | Notes |
 |---|---|---|---|---|---|
 | 2026-12-27 | 0.17.0 | `check-win.ps1`, Rust tests | GitHub `windows-latest` | passed | installed over nothing, no phone |
+| 2026-12-28 | branch `windows` | D3, devices | 26300 | passed | simulated phone; 1 GB down 36 s, up 51 s, unchanged; rename, delete, recycle bin |
+| 2026-12-28 | branch `windows` | D3, Google Drive | 26300 | passed | simulated Drive, both engines |
+| 2026-12-28 | branch `windows` | C2, pictures | 26300 | passed | helper to camera file to Windows' reader; not registered |
+| 2026-12-28 | branch `windows` | installer over the published 0.17.0; C2 registered | 26300 | passed | keys unchanged, app and helpers run, camera 1280x720 with 90 pictures in 3 s, gone after stopping |
+| 2026-12-28 | branch `windows` | C4, simulated tablet | 26300 | passed | mirror and extra monitor |
+| 2026-12-28 | branch `windows` | D1, start and listing | 26300 | passed | nothing sent |
+| 2026-12-28 | branch `windows` | Rust helper 16, engine 63, e2e 16 of 19 (3 for Linux only) | 26300 | passed | desktop tests: the i18n tests (texts missing before) and the 61,493-file queue still fail |
 
 Older: the Windows engine ran in Wine before 0.17.0: the engine tests except six (three need `openssl`, three use Unix
 signals), pairing with a Linux PC, receiving a folder and the uninstaller. Wine does not replace Windows 11.
@@ -377,3 +424,13 @@ Make Reefora Drop complete on Windows 11. Read docs/windows.md first and follow 
 6. Work on the branch "windows". Do not commit, push or publish until I say yes. Then list exactly what will go out.
 7. Do not break Ubuntu or Android: keep shared code working for both, and tell me what I must test again on Ubuntu.
 ```
+
+## Shared hubs and the app's name (2026-12-28)
+
+- Ubuntu and Windows on one computer can both be the hub, by priority: docs/protocol.md "Shared hubs". Tests:
+  `packages/core/test/shared-hubs.test.ts` with `MESHDROP_ENGINE=rust` (they simulate the phone), `e2e/mesh.spec.ts`.
+  Not yet tried with the real phone, tablet and Ubuntu.
+- Order for a dual-boot PC: update Ubuntu first, export the recovery file there, then Windows › Mesh › Use this PC as a
+  hub too. An older version on Ubuntu would revoke Windows when it returns.
+- To test again on Ubuntu: the hub starts, phones link, invite, revoke, hub address, recovery file, relay hubs.
+- A development run uses its own Windows app id. With the installed app's id, Start showed the app as "Electron".

@@ -4,6 +4,8 @@ import type { Run } from '../App.tsx';
 import { fmtBytes, fmtTime } from '../format.ts';
 import { t } from '../i18n.ts';
 
+const WINDOWS = /Windows NT/.test(navigator.userAgent);
+
 interface Entry {
   name: string;
   dir: boolean;
@@ -236,8 +238,8 @@ export function DeviceFiles({ state, run }: { state: AppState; run: Run }) {
               {t('Copy files here')}
             </button>
             {window.meshdrop.fsOpenApp && (
-              <button onClick={() => void openApp()} title={t('Open in Reefora Files (or the file manager when it is not installed)')}>
-                {t('Open in Reefora Files')}
+              <button onClick={() => void openApp()} title={WINDOWS ? t('Shows your devices as a folder in Explorer') : t('Open in Reefora Files (or the file manager when it is not installed)')}>
+                {WINDOWS ? t('Open in Explorer') : t('Open in Reefora Files')}
               </button>
             )}
             <div className="gdrive-view-toggle" role="group" aria-label="View mode">

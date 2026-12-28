@@ -23,6 +23,7 @@ import { Mesh } from './pages/Mesh.tsx';
 import { PairedDevices } from './pages/PairedDevices.tsx';
 import { DeviceControlView } from './components/DeviceDeck.tsx';
 import { DeviceApps } from './components/AndroidDesk.tsx';
+import { sharesInput } from './components/Kvm.tsx';
 import { Calls } from './pages/Calls.tsx';
 import { Messages } from './pages/Messages.tsx';
 import { AndroidDeskPage, ExtendoPage, KvmPage, Remote, SoundPage, WebcamPage } from './pages/Remote.tsx';
@@ -210,7 +211,7 @@ function SubPage({
       onChange: (on) => set({ [main[0]]: on }),
       label: main[1],
     };
-  } else if (!android && sub === 'Keyboard and mouse' && value.kvm) {
+  } else if (!android && sub === 'Keyboard and mouse' && value.kvm && sharesInput(state)) {
     const kvm = value.kvm;
     toggle = {
       checked: kvm.on,
@@ -631,13 +632,13 @@ export function App() {
     !(p.id === 'Sync' && !state?.sync) &&
     !(p.id === 'Watch party' && !window.meshdrop.watchCreate) &&
     !(p.id === 'Share to Xiaomi' && !window.meshdrop.qrShareStatus) &&
-    // Messages, Calls, Android Desk & Mirroring and Extendo run built-in on Linux PC; Extendo also on Android
-    !((p.id === 'Messages' || p.id === 'Calls') && (!window.meshdrop.phoneDial || /Windows NT/.test(navigator.userAgent))) &&
-    !((p.id === 'Android Desk' || p.id === 'Phone mirror') && (!window.meshdrop.deskLaunch || /Windows NT/.test(navigator.userAgent))) &&
+    // Messages and Calls run on every PC; Android Desk & Mirroring and Extendo on Linux, Extendo also on Android
+    !((p.id === 'Messages' || p.id === 'Calls') && !window.meshdrop.phoneDial) &&
+    !((p.id === 'Android Desk' || p.id === 'Phone mirror') && !window.meshdrop.deskLaunch) &&
     !(p.id === 'With PC' && state?.platform !== 'android') &&
     // On the phone, Extendo is a card on With your PC
     !(p.id === 'Extendo' && state?.platform === 'android') &&
-    !(p.id === 'Extendo' && (!window.meshdrop.extendoStart || /Windows NT/.test(navigator.userAgent)));
+    !(p.id === 'Extendo' && !window.meshdrop.extendoStart);
   const pages = PAGES.filter(has);
   const status = !state
     ? ''

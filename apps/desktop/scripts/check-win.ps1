@@ -10,6 +10,8 @@ Check 'the installer ends without an error' ($p.ExitCode -eq 0)
 $dir = Join-Path $env:ProgramFiles 'ReeforaDrop'
 $cmd = Join-Path $dir 'bin\reefora-drop.cmd'
 Check 'the engine is installed' ((Test-Path "$dir\resources\core\meshdrop_core.node") -and (Test-Path "$dir\resources\core\reefora-drop.exe"))
+Check 'the helper (shared input, sound, media controls) is installed' (Test-Path "$dir\resources\helper\reefora-drop-helper.exe")
+Check 'the camera is installed and registered' (Test-Path (Get-ItemProperty 'HKLM:\SOFTWARE\Classes\CLSID\{7C1F6E0A-52D4-4B39-9E58-3F0B6AD2C871}\InprocServer32').'(default)')
 Check 'the firewall lets both programs in' (@(Get-NetFirewallRule -DisplayName 'Reefora Drop').Count -eq 2)
 Check 'reefora-drop is on PATH' ([Environment]::GetEnvironmentVariable('Path', 'Machine') -like '*ReeforaDrop\bin*')
 

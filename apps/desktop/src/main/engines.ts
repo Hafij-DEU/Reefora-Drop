@@ -1,11 +1,12 @@
 // Android Desk and second-screen status, managed by MeshDrop.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { app, nativeImage, nativeTheme, Notification } from 'electron';
 import type { DeskLaunchOpts, DeskWindowView, EngineStatusView, PhoneQuickState } from '../shared/api.ts';
+import { findAdbDir } from './adb-path.ts';
 import { DeskSession } from './desk-session.ts';
 import { extendoStop, secondScreenStatus } from './second-screen.ts';
 import { legacyAfterClose, legacyBeforeLaunch, legacyReleaseAll } from './legacyawake.ts';
@@ -14,7 +15,7 @@ const execAsync = promisify(execFile);
 const WIN = process.platform === 'win32';
 
 function findBundled(dirName: 'android-desk', binName: string): { bin: string; dir?: string } | undefined {
-  if (WIN) return undefined;
+  if (WIN) return findOnWindows(binName);
   const roots = [join(process.resourcesPath, 'engines', dirName), join(app.getAppPath(), 'build', 'engines', dirName)];
   for (const dir of roots) {
     const p = join(dir, binName);
@@ -23,6 +24,46 @@ function findBundled(dirName: 'android-desk', binName: string): { bin: string; d
   const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
   const sys = [...dirs, '/usr/bin', '/usr/local/bin', `/usr/lib/${dirName}`].map((d) => join(d, binName)).find((p) => existsSync(p));
   return sys ? { bin: sys } : undefined;
+}
+
+/**
+ * Windows: scrcpy in the installer, else one the person has: on PATH, from winget, or in Extendo (the same
+ * scrcpy under another name). A new PATH only reaches programs started later, so winget's folder is looked at too.
+ */
+function findOnWindows(name: string): { bin: string; dir?: string } | undefined {
+  const own = [join(process.resourcesPath, 'engines', 'android-desk'), join(app.getAppPath(), 'build', 'android-desk-win')];
+  if (name.endsWith('.dex')) {
+    const bin = [...own, join(app.getAppPath(), 'native', 'icon-dumper')].map((d) => join(d, name)).find((p) => existsSync(p));
+    return bin ? { bin } : undefined;
+  }
+  const hit = (dir: string, exe = `${name}.exe`) => (existsSync(join(dir, exe)) ? { bin: join(dir, exe), dir } : undefined);
+  for (const dir of own) if (hit(dir)) return hit(dir);
+  if (name !== 'scrcpy') return undefined;
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    const d = dir.replace(/^"|"$/g, '');
+    if (d && hit(d)) return hit(d);
+  }
+  const local = process.env.LOCALAPPDATA ?? '';
+  const packages = join(local, 'Microsoft', 'WinGet', 'Packages');
+  const inside = (dir: string, start: string): string[] => {
+    try {
+      return readdirSync(dir).filter((n) => n.startsWith(start)).map((n) => join(dir, n));
+    } catch {
+      return [];
+    }
+  };
+  for (const dir of inside(packages, 'Genymobile.scrcpy').flatMap((d) => [d, ...inside(d, 'scrcpy-win')])) if (hit(dir)) return hit(dir);
+  for (const root of [process.env.ProgramFiles, join(local, 'Programs')]) {
+    const found = root && hit(join(root, 'Extendo'), 'extendo-mirror.exe');
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Windows: starts scrcpy without a console window and closes it like its X button (win-helper's `window`). */
+let windowHelper: string | undefined;
+export function setWindowHelper(path: string | undefined): void {
+  windowHelper = path;
 }
 
 /** The Rust helper (meshdrop-helper android-desk): Android Desk's adb side. Without it, the code below. */
@@ -112,6 +153,9 @@ function scrcpyEnv(dir?: string): NodeJS.ProcessEnv {
     const server = join(dir, 'scrcpy-server');
     if (existsSync(server)) env.SCRCPY_SERVER_PATH = server;
   }
+  // the adb of the whole app: a second version would stop the running one
+  const adb = WIN && !env.ADB ? findAdbDir() : undefined;
+  if (adb) env.ADB = join(adb, 'adb.exe');
   return env;
 }
 
@@ -134,14 +178,14 @@ async function readDeskApps(serial: string): Promise<DeskApp[]> {
   if (deskHelper) return viaHelper<DeskApp[]>(['apps', serial, ...(hit ? [hit.bin] : [])], 40_000, scrcpyEnv(hit?.dir));
   if (hit) {
     try {
-      const { stdout } = await execAsync(hit.bin, ['-s', serial, '--list-apps'], { timeout: 25_000, env: scrcpyEnv(hit.dir), maxBuffer: 4 * 1024 * 1024 });
+      const { stdout } = await execAsync(hit.bin, ['-s', serial, '--list-apps'], { windowsHide: true, timeout: 25_000, env: scrcpyEnv(hit.dir), maxBuffer: 4 * 1024 * 1024 });
       const list = parseListApps(stdout);
       if (list.length) return list;
     } catch {
       /* old scrcpy or no server: package names below */
     }
   }
-  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', 'pm', 'list', 'packages', '-3'], { timeout: 10_000 });
+  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', 'pm', 'list', 'packages', '-3'], { windowsHide: true, timeout: 10_000 });
   const set = new Set<string>();
   for (const line of stdout.split('\n')) {
     const m = /^package:(\S+)/.exec(line.trim());
@@ -152,7 +196,7 @@ async function readDeskApps(serial: string): Promise<DeskApp[]> {
 
 /** Same cache as the Android Desk app, so icons fetched by either show in both. */
 /** ~/.cache (XDG), where the Android Desk app keeps its icon cache too. */
-const cacheRoot = (): string => process.env.XDG_CACHE_HOME || join(app.getPath('home'), '.cache');
+const cacheRoot = (): string => process.env.XDG_CACHE_HOME || (WIN && process.env.LOCALAPPDATA) || join(app.getPath('home'), '.cache');
 const iconDir = (): string => join(cacheRoot(), 'android-desk', 'icons');
 const DEX_REMOTE = '/data/local/tmp/android-desk-icons.dex';
 const iconDumper = (): string | undefined => findBundled('android-desk', 'icon_dumper.dex')?.bin ?? [join(cacheRoot(), 'android-desk', 'icon_dumper.dex')].find((p) => existsSync(p));
@@ -200,14 +244,14 @@ export async function deskIcons(serial: string, pkgs: string[], fetchMissing = t
     return result;
   }
   if (!dexPushed.has(serial)) {
-    await execAsync('adb', ['-s', serial, 'push', dex, DEX_REMOTE], { timeout: 20_000 });
+    await execAsync('adb', ['-s', serial, 'push', dex, DEX_REMOTE], { windowsHide: true, timeout: 20_000 });
     dexPushed.add(serial);
   }
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < missing.length; i += 40) {
     const batch = missing.slice(i, i + 40);
     const out = await new Promise<Buffer>((resolve) => {
-      execFile('adb', ['-s', serial, 'exec-out', `CLASSPATH=${DEX_REMOTE} app_process / IconDumper ${batch.join(' ')}`], { encoding: 'buffer', timeout: 30_000, maxBuffer: 32 * 1024 * 1024 }, (_e, stdout) => resolve(stdout ?? Buffer.alloc(0)));
+      execFile('adb', ['-s', serial, 'exec-out', `CLASSPATH=${DEX_REMOTE} app_process / IconDumper ${batch.join(' ')}`], { encoding: 'buffer', windowsHide: true, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 }, (_e, stdout) => resolve(stdout ?? Buffer.alloc(0)));
     });
     for (const [pkg, png] of parseIconStream(out)) {
       writeFileSync(join(dir, `${pkg}.png`), png);
@@ -263,7 +307,7 @@ function writeDeskIcon(directory: string, pkg: string): boolean {
   if (icon.isEmpty()) return false;
   const pixels = icon.resize({ width: 32, height: 32 }).toBitmap();
   if (pixels.length !== 32 * 32 * 4) return false;
-  // Chromium's Linux bitmaps store premultiplied BGRA.
+  // Chromium's Linux and Windows bitmaps store premultiplied BGRA.
   for (let i = 0; i < pixels.length; i += 4) {
     const blue = pixels[i]!;
     const alpha = pixels[i + 3]!;
@@ -293,7 +337,15 @@ function writeDeskDock(desk: DeskProc, failed = false): void {
   const path = join(directory, 'apps');
   const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   writeFileSync(path + '.new', [[status, theme].join('\t'), ...lines, ''].join('\n'), { mode: 0o600 });
-  renameSync(path + '.new', path);
+  try {
+    renameSync(path + '.new', path);
+  } catch (e) {
+    if (!WIN) throw e;
+    // Windows does not replace a file while scrcpy reads it
+    setTimeout(() => {
+      if (existsSync(directory)) writeDeskDock(desk, failed);
+    }, 60);
+  }
 }
 
 async function prepareDockIcons(desk: DeskProc, packages: string[]): Promise<void> {
@@ -347,7 +399,8 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
   if (opts.mode === 'mirror' && replaces === undefined) {
     const existing = [...desks.values()].find((d) => d.view.kind === 'mirror' && d.view.serial === opts.serial);
     if (existing) {
-      execAsync('wmctrl', ['-a', `Android Desk · ${opts.deviceLabel || opts.serial} · Mirror`]).catch(() => undefined);
+      if (WIN) existing.child.stdin?.write('front\n');
+      else execAsync('wmctrl', ['-a', `Android Desk · ${opts.deviceLabel || opts.serial} · Mirror`]).catch(() => undefined);
       return existing.view.id;
     }
   }
@@ -359,7 +412,7 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
   // the toolbar (Back, Home, Recents) comes with every window but the desktop one; a mirror gets the rail only
   const toolbar = opts.mode !== 'desktop' ? findBundled('android-desk', 'meshdrop-scrcpy') : undefined;
   const hit = toolbar ?? findBundled('android-desk', 'meshdrop-scrcpy') ?? findBundled('android-desk', 'scrcpy');
-  if (!hit) throw new Error('Built-in mirroring engine (scrcpy) is not available.');
+  if (!hit) throw new Error(WIN ? 'This needs scrcpy. Install it with: winget install Genymobile.scrcpy' : 'Built-in mirroring engine (scrcpy) is not available.');
   if (!/^[\w.:[\]-]{1,80}$/.test(opts.serial)) throw new Error('Unknown phone.');
   if (opts.pkg !== undefined && (!PKG.test(opts.pkg) || opts.pkg.length > 200)) throw new Error('Unknown app.');
   const spec = (s: string | undefined, fallback: string): string => (s && /^\d{3,4}x\d{3,4}(\/\d{2,3})?$/.test(s) ? s : fallback);
@@ -395,7 +448,7 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
     if (opts.resolution && opts.resolution !== 'native') args.push(`--max-size=${Number(opts.resolution.split('x')[0]) || 1920}`);
   }
   const wireless = opts.serial.includes(':') || opts.serial.includes('_adb-tls-connect');
-  const hotspot = wireless && opts.serial.startsWith('10.42.');
+  const hotspot = wireless && /^(10\.42\.|192\.168\.137\.)/.test(opts.serial);
   args.push(`--window-title=${title}`);
   if (opts.turnScreenOff) args.push('--turn-screen-off');
   if (!audio) args.push('--no-audio');
@@ -442,7 +495,7 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
   await legacyBeforeLaunch(opts.serial, !!opts.stayAwake, !!opts.turnScreenOff, plain ? { bin: plain.bin, env: scrcpyEnv(plain.dir) } : undefined)
     .catch(() => undefined);
   const toolbarDir = toolbar && appWindow ? mkdtempSync(join(tmpdir(), 'meshdrop-desk-')) : undefined;
-  if (toolbarDir) env.MESHDROP_TOOLBAR_APPS = join(toolbarDir, 'apps');
+  if (toolbarDir) env.MESHDROP_TOOLBAR_APPS = join(toolbarDir, 'apps').replaceAll('\\', '/');
   if (toolbar) {
     env.MESHDROP_TOOLBAR = appWindow ? opts.mode : 'mirror';
     env.MESHDROP_TOOLBAR_ORIENT = view.orient ?? 'landscape';
@@ -451,7 +504,11 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
   }
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(hit.bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
+    // Node's windowsHide would hide scrcpy's own window too, and without it a console shows
+    const child: ChildProcess = WIN && windowHelper
+      ? spawn(windowHelper, ['window', hit.bin, ...args], { stdio: ['pipe', 'pipe', 'pipe'], env, windowsHide: true })
+      : spawn(hit.bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
+    child.stdin?.on('error', () => undefined); // it is closed already
     let log = '';
     const onData = (d: Buffer) => {
       if (log.length < 8000) log += d.toString('utf8');
@@ -522,7 +579,7 @@ export async function deskLaunch(opts: DeskLaunchOpts, replaces?: number): Promi
 /** The launcher activity of an app ("pkg/.Activity"). */
 async function launcherOf(serial: string, pkg: string): Promise<string> {
   if (deskHelper) return (await viaHelper<{ component: string }>(['launcher', serial, pkg], 8000)).component;
-  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', 'cmd', 'package', 'resolve-activity', '--brief', '-c', 'android.intent.category.LAUNCHER', pkg], { timeout: 6000 });
+  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', 'cmd', 'package', 'resolve-activity', '--brief', '-c', 'android.intent.category.LAUNCHER', pkg], { windowsHide: true, timeout: 6000 });
   const comp = stdout.trim().split('\n').pop()?.trim() ?? '';
   if (!/^[\w.]+\/[\w.$]+$/.test(comp)) throw new Error('That app has no window to open.');
   return comp;
@@ -551,7 +608,7 @@ async function openGroupedApp(opts: DeskLaunchOpts & { pkg: string }, replaces?:
   const displayId = await waitForDeskDisplay(group.view.id);
   const comp = await launcherOf(opts.serial, opts.pkg);
   if (deskHelper) await viaHelper(['open', opts.serial, String(displayId), comp], 10_000);
-  else await execAsync('adb', ['-s', opts.serial, 'shell', 'am', 'start', '--display', String(displayId), '-f', '0x10200000', '-n', comp], { timeout: 8000 });
+  else await execAsync('adb', ['-s', opts.serial, 'shell', 'am', 'start', '--display', String(displayId), '-f', '0x10200000', '-n', comp], { windowsHide: true, timeout: 8000 });
   const apps = group.view.apps ?? [];
   group.view.apps = apps.includes(opts.pkg) ? apps : [...apps, opts.pkg];
   group.view.active = opts.pkg;
@@ -562,7 +619,7 @@ async function openGroupedApp(opts: DeskLaunchOpts & { pkg: string }, replaces?:
 
 async function stopDeskPackage(serial: string, pkg: string): Promise<void> {
   if (deskHelper) return void (await viaHelper(['stop', serial, pkg], 8000));
-  await execAsync('adb', ['-s', serial, 'shell', 'am', 'force-stop', '--user', 'current', pkg], { timeout: 6000 });
+  await execAsync('adb', ['-s', serial, 'shell', 'am', 'force-stop', '--user', 'current', pkg], { windowsHide: true, timeout: 6000 });
 }
 
 /** App Group: closes one app of the group (its task on the group's display). */
@@ -707,7 +764,8 @@ export function deskClose(id: number): void {
   const d = desks.get(id);
   if (!d) return;
   try {
-    d.child.kill('SIGTERM');
+    if (d.child.stdin) d.child.stdin.end();
+    else d.child.kill('SIGTERM');
   } catch {
     /* already exited */
   }
@@ -728,7 +786,7 @@ export function deskStopAll(): void {
 export async function deskKey(serial: string, keycode: number, displayId?: number): Promise<void> {
   const d = Number.isInteger(displayId) && displayId! >= 0 ? ['-d', String(displayId)] : [];
   if (deskHelper) return void (await viaHelper(['key', serial, String(Math.trunc(keycode)), ...d.slice(1)], 7000));
-  await execAsync('adb', ['-s', serial, 'shell', 'input', ...d, 'keyevent', String(Math.trunc(keycode))], { timeout: 5000 });
+  await execAsync('adb', ['-s', serial, 'shell', 'input', ...d, 'keyevent', String(Math.trunc(keycode))], { windowsHide: true, timeout: 5000 });
 }
 
 /** One argument for the phone's shell (adb shell joins its arguments into one command line). */
@@ -757,7 +815,7 @@ export async function phoneCalls(serial: string): Promise<{ number: string; name
     const { stdout } = await execAsync(
       'adb',
       ['-s', serial, 'shell', 'content', 'query', '--uri', 'content://call_log/calls', '--projection', 'number:name:date:type:duration', '--sort', "'date DESC'"],
-      { timeout: 8000, maxBuffer: 2 * 1024 * 1024 },
+      { windowsHide: true, timeout: 8000, maxBuffer: 2 * 1024 * 1024 },
     );
     return parseContentRows(stdout)
       .slice(0, 40)
@@ -781,12 +839,12 @@ export async function phoneDial(serial: string, number: string): Promise<void> {
   if (!clean) throw new Error('Enter a phone number.');
   const uri = `tel:${encodeURIComponent(clean)}`;
   try {
-    const { stderr } = await execAsync('adb', ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.CALL', '-d', uri], { timeout: 6000 });
+    const { stderr } = await execAsync('adb', ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.CALL', '-d', uri], { windowsHide: true, timeout: 6000 });
     if (/SecurityException|Permission Denial/i.test(stderr)) {
-      await execAsync('adb', ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.DIAL', '-d', uri], { timeout: 6000 });
+      await execAsync('adb', ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.DIAL', '-d', uri], { windowsHide: true, timeout: 6000 });
     }
   } catch {
-    await execAsync('adb', ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.DIAL', '-d', uri], { timeout: 6000 });
+    await execAsync('adb', ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.DIAL', '-d', uri], { windowsHide: true, timeout: 6000 });
   }
 }
 
@@ -797,7 +855,7 @@ export async function phoneSms(serial: string): Promise<{ address: string; body:
     const { stdout } = await execAsync(
       'adb',
       ['-s', serial, 'shell', 'content', 'query', '--uri', 'content://sms', '--projection', 'address:body:date:type', '--sort', "'date DESC'"],
-      { timeout: 8000, maxBuffer: 4 * 1024 * 1024 },
+      { windowsHide: true, timeout: 8000, maxBuffer: 4 * 1024 * 1024 },
     );
     return parseContentRows(stdout)
       .slice(0, 60)
@@ -821,7 +879,7 @@ export async function phoneSendSms(serial: string, address: string, body: string
   await execAsync(
     'adb',
     ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.SENDTO', '-d', `smsto:${clean}`, '--es', 'sms_body', shellQuote(body)],
-    { timeout: 6000 },
+    { windowsHide: true, timeout: 6000 },
   );
 }
 
@@ -851,7 +909,7 @@ export async function phoneQuickSetting(serial: string, action: string): Promise
   const cmd = level ? ['settings', 'put', 'system', 'screen_brightness_mode', '0', ';', 'settings', 'put', 'system', 'screen_brightness', String(Math.min(16383, Number(level[1])))] : map[action];
   if (!cmd) throw new Error(`Unknown quick setting: ${action}`);
   const ringer = /^ringer-(normal|vibrate|silent)$/.exec(action)?.[1] as 'normal' | 'vibrate' | 'silent' | undefined;
-  const { stdout, stderr } = await execAsync('adb', ['-s', serial, 'shell', ...cmd], { timeout: 6000 });
+  const { stdout, stderr } = await execAsync('adb', ['-s', serial, 'shell', ...cmd], { windowsHide: true, timeout: 6000 });
   const out = `${stdout}${stderr}`;
   if (ringer && /No shell command implementation|Unknown command/i.test(out)) {
     // Android 12 and older have no `cmd audio`: ask AudioService over binder instead.
@@ -874,7 +932,7 @@ const AUDIO_RINGER_CODES: Record<number, { get: number; getInternal: number; set
 const RINGER_MODE = { silent: 0, vibrate: 1, normal: 2 } as const;
 
 async function setRingerOverBinder(serial: string, mode: keyof typeof RINGER_MODE): Promise<void> {
-  const sh = async (line: string) => (await execAsync('adb', ['-s', serial, 'shell', line], { timeout: 6000 })).stdout.trim();
+  const sh = async (line: string) => (await execAsync('adb', ['-s', serial, 'shell', line], { windowsHide: true, timeout: 6000 })).stdout.trim();
   const sdk = Number(await sh('getprop ro.build.version.sdk'));
   const codes = AUDIO_RINGER_CODES[sdk];
   if (!codes) throw new Error(`Setting the ringer mode over ADB is not supported on this phone's Android version (SDK ${sdk}).`);
@@ -900,7 +958,7 @@ export async function phoneQuickState(serial: string): Promise<PhoneQuickState> 
   const { stdout } = await execAsync(
     'adb',
     ['-s', serial, 'shell', 'settings get global wifi_on; settings get global bluetooth_on; settings get global zen_mode; settings get global mode_ringer; settings get system screen_brightness; settings get system screen_brightness_mode; getprop gsm.sim.state; getprop ro.build.version.sdk'],
-    { timeout: 6000 },
+    { windowsHide: true, timeout: 6000 },
   );
   const [wifi, bt, zen, ringer, bright, auto, simState, sdk] = stdout.split('\n').map((l) => l.trim());
   const n = (x: string | undefined): number | undefined => (x && /^\d+$/.test(x) ? Number(x) : undefined);
@@ -908,7 +966,7 @@ export async function phoneQuickState(serial: string): Promise<PhoneQuickState> 
   const codes = AUDIO_RINGER_CODES[n(sdk) ?? 0];
   if (codes) {
     // The mode the person picked (silent turns on Do Not Disturb and keeps "vibrate" in Settings).
-    const { stdout: ext } = await execAsync('adb', ['-s', serial, 'shell', `service call audio ${codes.get}`], { timeout: 6000 }).catch(() => ({ stdout: '' }));
+    const { stdout: ext } = await execAsync('adb', ['-s', serial, 'shell', `service call audio ${codes.get}`], { windowsHide: true, timeout: 6000 }).catch(() => ({ stdout: '' }));
     const m = /Parcel\(\s*00000000\s+([0-9a-f]{8})/i.exec(ext);
     const mode = m?.[1] ? parseInt(m[1], 16) : NaN;
     if (mode >= 0 && mode <= 2) ring = mode;
@@ -944,7 +1002,7 @@ const pcNightMode = (): AndroidNightMode => nativeTheme.shouldUseDarkColors ? 'y
 
 async function phoneNightMode(serial: string, set?: AndroidNightMode): Promise<AndroidNightMode> {
   if (deskHelper) return (await phoneOp<{ mode: AndroidNightMode }>(['night', serial, ...(set ? [set] : [])], 8000)).mode;
-  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', 'cmd', 'uimode', 'night', ...(set ? [set] : [])], { timeout: 3500 });
+  const { stdout } = await execAsync('adb', ['-s', serial, 'shell', 'cmd', 'uimode', 'night', ...(set ? [set] : [])], { windowsHide: true, timeout: 3500 });
   const mode = /Night mode:\s*(yes|no|auto|custom(?:_schedule|_bedtime)?)\s*$/m.exec(stdout)?.[1] as AndroidNightMode | undefined;
   const actual = mode ?? (set ? await phoneNightMode(serial) : undefined);
   if (!actual || (set && actual !== set)) throw new Error('Android rejected the theme change.');

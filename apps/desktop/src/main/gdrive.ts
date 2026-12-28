@@ -32,10 +32,12 @@ import { promisify } from 'node:util';
 import { DriveQueue, type ChangeArgs } from './gdrive-queue.ts';
 import { engineKind } from '@meshdrop/core/src/engine-select.ts';
 import { coreAsync, coreCall } from '@meshdrop/core/src/rust-engine.ts';
+import type { ExplorerAsk, ExplorerFolder } from './explorer.ts';
 import { MountedDriveConflict, startMountPasteServer, type MountedPaste, type MountedDriveAction } from './gdrive-mount-paste.ts';
 import type { GDriveUploadProgress, GDriveRunningTransfers, GDriveUploadSelectionResult, GDriveFolderUploadView } from '../shared/api.ts';
 import { summarizeDrive, type DriveLiveSummary } from '../shared/drive-summary.ts';
 import { DEVICE_SHOW_ARGS, parseDevices } from './netman.ts';
+import { meteredWin } from './windows.ts';
 
 const _localCreds = Object.values(
   import.meta.glob<{ LOCAL_GDRIVE_CLIENT_ID?: string; LOCAL_GDRIVE_CLIENT_SECRET?: string }>('./gdrive-defaults.local.ts', { eager: true }),
@@ -454,6 +456,9 @@ function numberedDriveName(name: string, folder: boolean, taken: (name: string) 
   return numbered;
 }
 
+/** A path below the uploaded folder as Drive and the lists show it: `a/b`, on Windows too. */
+const slashed = (rel: string): string => (sep === '/' ? rel : rel.split(sep).join('/'));
+
 function indexDriveFilesByName(files: readonly GDriveFile[]): Map<string, GDriveFile[]> {
   const index = new Map<string, GDriveFile[]>();
   for (const file of files) {
@@ -731,7 +736,7 @@ export class GDriveManager {
 
   private hasRclone(refresh = false): boolean {
     if (!refresh && this.cachedRclone !== undefined) return this.cachedRclone;
-    const res = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['rclone'], { stdio: 'ignore' });
+    const res = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['rclone'], { stdio: 'ignore', windowsHide: true });
     return this.cachedRclone = res.status === 0;
   }
 
@@ -800,7 +805,7 @@ export class GDriveManager {
       },
       mount: {
         rcloneInstalled: this.hasRclone(),
-        mounted: Boolean(this.rcloneProc && this.rcloneProc.exitCode === null),
+        mounted: this.explorer?.running || Boolean(this.rcloneProc && this.rcloneProc.exitCode === null),
         mountPath: c.mountPath,
       },
       transfers,
@@ -936,7 +941,9 @@ export class GDriveManager {
     } catch {
       /* ignore */
     }
-    this.stopMount();
+    // Explorer keeps its folder, for the next start
+    if (this.explorer) this.explorer.stop();
+    else void this.stopMount();
   }
 
   public saveConfig(patch: {
@@ -1656,6 +1663,59 @@ export class GDriveManager {
     return action.cut ? 'Moved on Google Drive.' : 'Copied on Google Drive.';
   }
 
+  /** Google Drive in Windows' Explorer (set by main.ts there). */
+  public explorer?: ExplorerFolder;
+
+  /** A change made in Explorer. Resolves once Drive has it: until then the local file is the only copy. */
+  public async explorerChange(what: ExplorerAsk): Promise<void> {
+    const { webdavPort: port } = this.state.config;
+    const name = what.path.at(-1);
+    const destination = what.path.slice(0, -1);
+    if (!name) throw new Error('This folder stays.');
+    switch (what.op) {
+      case 'delete':
+        await this.manageMountedDrive({ operation: 'trash', port, destination, sources: [what.path] });
+        return;
+      case 'mkdir': {
+        const there = await this.resolveMountedDrivePath(what.path).catch(() => null);
+        if (!there?.at(-1)!.isFolder) await this.manageMountedDrive({ operation: 'new-folder', port, destination, name });
+        return;
+      }
+      case 'move': {
+        const id = (await this.resolveMountedDrivePath(what.path)).at(-1)!.id;
+        const to = what.to.slice(0, -1);
+        const newName = what.to.at(-1)!;
+        // the new name first: Drive allows two of one name in a folder, Windows does not
+        if (newName !== name) {
+          const headers = { Authorization: `Bearer ${await this.getAccessToken()}`, 'Content-Type': 'application/json' };
+          const r = await fetch(`${DRIVE_API}/files/${encodeURIComponent(id)}?fields=id`, { method: 'PATCH', headers, body: JSON.stringify({ name: newName }) });
+          if (!r.ok) throw new Error(`Could not rename “${name}” on Drive (${r.status}).`);
+        }
+        if (to.join('/') !== destination.join('/')) {
+          await this.manageMountedDrive({ operation: 'relocate', port, destination: to, sources: [[...destination, newName]], cut: true });
+        }
+        return;
+      }
+      case 'put': {
+        const folder = (await this.resolveMountedDrivePath(destination)).at(-1)!;
+        const old = (await this.listFiles(folder.id)).filter((f) => f.name === name);
+        // a Google document has no bytes to replace (Explorer does not show those)
+        if (old.some((f) => f.mimeType.startsWith('application/vnd.google-apps.'))) throw new Error(`“${name}” is a Google document on Drive.`);
+        // the same file on Drive, so its links and older versions stay
+        const { id } = this.queueFileUpload(what.file, folder.id, false, ['My Drive', ...destination].join(' / '), undefined, undefined, undefined, undefined, undefined, { fileName: name, updateDriveFileId: old[0]?.id });
+        for (;;) {
+          const t = this.state.transfers.find((x) => x.id === id);
+          // (the helper knows this text: it does not try again then)
+          if (!t) throw new Error('The upload was cancelled.');
+          if (t.status === 'completed') return;
+          if (t.status === 'failed') throw new Error(t.message || 'The upload failed.');
+          if (this.stopped) throw new Error('Reefora Drop quit.');
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+    }
+  }
+
   /** A single Harbor paste into MeshDrop's own WebDAV mount. */
   public async uploadMountedPaste({ port, destination, paths, cut, conflict }: MountedPaste): Promise<string> {
     if (port !== this.state.config.webdavPort) throw new Error('This Drive mount belongs to a different Reefora Drop session.');
@@ -2009,7 +2069,7 @@ export class GDriveManager {
         onProgress({ phase: 'comparing', checked, total: files.length });
         nextProgressAt = Date.now() + 500;
       }
-      const dir = relative(localDir, dirname(path));
+      const dir = slashed(relative(localDir, dirname(path)));
       const parentId = await findDirectory(dir);
       const local = await stat(path).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined;
@@ -2052,7 +2112,7 @@ export class GDriveManager {
       let [id, at] = [root, ''];
       for (const part of dir.split(sep === '/' ? sep : /[\\/]/).filter(Boolean)) {
         if (stop()) return;
-        at = join(at, part);
+        at = at ? `${at}/${part}` : part;
         id = known.get(at) ?? await this.findOrCreateFolder(part, id);
         known.set(at, id);
       }
@@ -2104,7 +2164,7 @@ export class GDriveManager {
       }));
       onProgress?.({ phase: 'comparing', checked: files, total: files });
       onProgress?.({ phase: 'review' });
-      if (!(await confirm({ folder: baseName, files, queued: planned.length, alreadyOnDrive: compared.there.length, conflicts, examples: planned.slice(0, 3).map(({ path }) => relative(localDir, path)) }))) {
+      if (!(await confirm({ folder: baseName, files, queued: planned.length, alreadyOnDrive: compared.there.length, conflicts, examples: planned.slice(0, 3).map(({ path }) => slashed(relative(localDir, path))) }))) {
         return { queued: 0, batchId };
       }
       if (this.stopped || this.cancelledBatches.has(batchId)) return { queued: 0, batchId };
@@ -2435,8 +2495,12 @@ export class GDriveManager {
 
   private async isOnMeteredOrCellular(): Promise<boolean> {
     if (this.state.config.wifiOnly === false) return false;
-    if (process.platform !== 'linux') return false;
     const now = Date.now();
+    if (process.platform === 'win32') {
+      if (!this.meteredCheck || now >= this.meteredCheck.expiresAt) this.meteredCheck = { expiresAt: now + 30_000, result: meteredWin() };
+      return this.meteredCheck.result;
+    }
+    if (process.platform !== 'linux') return false;
     if (!this.meteredCheck || now >= this.meteredCheck.expiresAt) {
       const result = execAsync('nmcli', DEVICE_SHOW_ARGS, { timeout: 1500, env: { ...process.env, LC_ALL: 'C' } })
         .then(({ stdout }) => {
@@ -3519,7 +3583,12 @@ export class GDriveManager {
     return this.getPublicState();
   }
 
-  public startMount(): GDrivePublicState {
+  public async startMount(): Promise<GDrivePublicState> {
+    if (this.explorer) {
+      if (!this.isAuthenticated()) throw new Error('Connect Google Drive in Reefora Drop first.');
+      await this.explorer.start();
+      return this.getPublicState();
+    }
     if (!this.hasRclone(true)) {
       throw new Error('rclone is not installed. Use the built-in WebDAV URL in Reefora Files, or install rclone first.');
     }
@@ -3534,7 +3603,8 @@ export class GDriveManager {
     return this.getPublicState();
   }
 
-  public stopMount(): GDrivePublicState {
+  public async stopMount(): Promise<GDrivePublicState> {
+    if (this.explorer) await this.explorer.remove();
     if (process.platform === 'linux') {
       spawnSync('gio', ['mount', '-u', `dav://127.0.0.1:${this.state.config.webdavPort}/webdav/`], { stdio: 'ignore' });
       spawnSync('fusermount3', ['-uz', this.state.config.mountPath], { stdio: 'ignore' });
@@ -3680,7 +3750,7 @@ export class GDriveManager {
         `<D:response><D:href>${xmlEscape(href)}</D:href><D:propstat><D:prop><D:displayname>${xmlEscape(f.name)}</D:displayname>${
           f.isFolder
             ? '<D:resourcetype><D:collection/></D:resourcetype>'
-            : `<D:resourcetype/><D:getcontentlength>${f.size}</D:getcontentlength><D:getcontenttype>${xmlEscape(f.mimeType)}</D:getcontenttype>`
+            : `<D:resourcetype/><D:getcontentlength>${f.size}</D:getcontentlength><D:getcontenttype>${xmlEscape(f.mimeType)}</D:getcontenttype>${f.modifiedTime ? `<D:getlastmodified>${new Date(f.modifiedTime).toUTCString()}</D:getlastmodified>` : ''}`
         }</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
 
       let body = entryXml(baseHref, cur);

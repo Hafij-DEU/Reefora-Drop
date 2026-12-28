@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::net::{Shutdown, TcpListener, TcpStream};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -100,12 +101,11 @@ impl Settings {
 
     fn save_trust(&mut self, trust: Trust) -> Result<()> {
         let temp = self.trust_path.with_extension("tmp");
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .mode(0o600)
-            .open(&temp)?;
+        let mut options = fs::OpenOptions::new();
+        options.create(true).truncate(true).write(true);
+        #[cfg(unix)] // on Windows the folder is in the user's own profile
+        options.mode(0o600);
+        let mut file = options.open(&temp)?;
         file.write_all(&serde_json::to_vec(&trust)?)?;
         file.sync_all()?;
         fs::rename(&temp, &self.trust_path)?;

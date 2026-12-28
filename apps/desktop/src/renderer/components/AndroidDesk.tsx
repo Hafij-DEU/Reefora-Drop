@@ -188,10 +188,10 @@ export function AndroidDeskView({
     void window.meshdrop.kvmAdbRefresh?.().catch(() => undefined);
   }, []);
 
-  // Auto-dismiss Direct Wi-Fi popup once a phone connects over the hotspot subnet (10.42.0.x)
+  // Auto-dismiss Direct Wi-Fi popup once a phone connects over the hotspot's network (10.42.0.x, on Windows 192.168.137.x)
   useEffect(() => {
     if (!directWifiModal || state.noWifi?.hotspot?.role !== 'host') return;
-    if (adb.some((d) => d.serial.startsWith('10.42.0.'))) setDirectWifiModal(false);
+    if (adb.some((d) => /^(10\.42\.0|192\.168\.137)\./.test(d.serial))) setDirectWifiModal(false);
   }, [directWifiModal, state.noWifi?.hotspot?.role, adb]);
 
 

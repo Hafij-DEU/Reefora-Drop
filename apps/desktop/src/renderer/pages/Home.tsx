@@ -5,7 +5,7 @@ import type { AppState, DeviceView, GDriveStateView, PhoneMediaAction, PhoneMedi
 import type { Run } from '../App.tsx';
 import { HubBanner } from '../components/HubBanner.tsx';
 import { NewStamp, PageStamp } from '../components/ReleaseNotes.tsx';
-import { WirelessDebuggingCard } from '../components/Kvm.tsx';
+import { sharesInput, WirelessDebuggingCard } from '../components/Kvm.tsx';
 import { Glyph, GoogleDriveLogo, PageIcon, Switch, useSettings } from '../components/Kit.tsx';
 import { Peer } from '../components/Peer.tsx';
 import { fmtBytes, formatDriveUploadResult } from '../format.ts';
@@ -14,7 +14,6 @@ import type { PageId } from '../registry.ts';
 import { Devices } from './Devices.tsx';
 import { summarizeDrive, type DriveSubTab } from './GoogleDrive.tsx';
 
-const WINDOWS = /Windows NT/.test(navigator.userAgent);
 const PHONE_ICON = 'M7 2h10v20H7zM11 18h2';
 const PC_ICON = 'M2 4h20v13H2zM8 21h8M12 17v4';
 
@@ -244,7 +243,7 @@ function DeviceSpotlight({ state, run, go, compact = false }: { state: AppState;
           </div>
 
           <div className="row wrap spot-actions">
-            {!android && !WINDOWS && window.meshdrop.deskLaunch && !isPc && (
+            {!android && window.meshdrop.deskLaunch && !isPc && (
               <>
                 <button
                   type="button"
@@ -679,8 +678,8 @@ export function Home({
     ...(qrShare ? [{ id: 'qrshare', title: t('Share to Xiaomi'), hint: t('Swap files with Xiaomi phones (ShareMe)'), icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4', hue: 20, onOpen: () => go({ sub: 'Share to Xiaomi' }) }] : []),
     { id: 'devices', title: t('Devices & Mesh'), hint: android ? t('Paired devices and mesh') : t('Paired devices, mesh hub and USB phone setup'), icon: 'M4 5h10v14H4zM16 9h4v10h-4M8 16h2', hue: 240, onOpen: () => go({ sub: 'Devices' }) },
     ...(android ? [{ id: 'withpc', title: t('With your PC'), hint: t('Second screen, phone on PC, mouse'), icon: 'M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01', hue: 100, onOpen: () => go({ sub: 'With PC' }) }] : []),
-    ...(!android && !WINDOWS && window.meshdrop.extendoStart ? [{ id: 'extendo', title: t('Second screen'), hint: t('Use a phone or tablet as another display'), icon: 'M3 5h12v9H3zM17 8h4v11h-9v-3', hue: 100, onOpen: () => go({ sub: 'Extendo' }) }] : []),
-    ...(!android && !WINDOWS && window.meshdrop.deskLaunch ? [{ id: 'androiddesk', title: t('Android Desk & Mirroring'), hint: t('Phone desktop'), icon: 'M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01', hue: 120, onOpen: () => go({ sub: 'Android Desk' }) }] : []),
+    ...(!android && window.meshdrop.extendoStart ? [{ id: 'extendo', title: t('Second screen'), hint: t('Use a phone or tablet as another display'), icon: 'M3 5h12v9H3zM17 8h4v11h-9v-3', hue: 100, onOpen: () => go({ sub: 'Extendo' }) }] : []),
+    ...(!android && window.meshdrop.deskLaunch ? [{ id: 'androiddesk', title: t('Android Desk & Mirroring'), hint: t('Phone desktop'), icon: 'M2 4h13v10H2zM6 18h5M8.5 14v4M17 7h5v13h-5zM19.5 17h.01', hue: 120, onOpen: () => go({ sub: 'Android Desk' }) }] : []),
     { id: 'transfers', title: t('Transfers'), hint: waiting ? t('{n} waiting', { n: waiting }) : t('History, unfinished sends'), icon: 'M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4', hue: 30, onOpen: () => go({ sub: 'Transfers' }) },
     { id: 'settings', title: t('Settings'), hint: t('Name, notifications, options'), icon: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4', hue: 210, onOpen: () => go({ sub: 'Settings' }) },
   ];
@@ -948,10 +947,10 @@ function QuickControls({ state, run, go }: { state: AppState; run: Run; go: Go }
 
   const items: { id: string; label: string; page: PageId; on: boolean; toggle: (on: boolean) => void }[] = [
     { id: 'clip', label: t('Shared clipboard'), page: 'Clipboard', on: value.clipboardSync, toggle: (on) => set({ clipboardSync: on }) },
-    ...(!android && value.kvm && state.kvm
+    ...(!android && value.kvm && sharesInput(state)
       ? [{ id: 'kvm', label: t('Keyboard and mouse'), page: 'Keyboard and mouse' as PageId, on: value.kvm.on, toggle: (on: boolean) => set({ kvm: { ...value.kvm, on } }) }]
       : []),
-    ...(!android && !WINDOWS
+    ...(!android
       ? [
           {
             id: 'webcam',

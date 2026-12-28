@@ -211,7 +211,7 @@ function killHard(p: ChildProcess, afterMs = KILL_AFTER_MS): void {
  * that takes no input for that long is stopped: a stuck one would otherwise hold the phone's upload open.
  */
 export function mediaPipe(cmd: string, args: string[], dir: 'in' | 'out', opts: { stallMs?: number; killAfterMs?: number } = {}): MediaPipe {
-  const p = spawn(cmd, args, { stdio: dir === 'in' ? ['pipe', 'ignore', 'ignore'] : ['ignore', 'pipe', 'ignore'] });
+  const p = spawn(cmd, args, { stdio: dir === 'in' ? ['pipe', 'ignore', 'ignore'] : ['ignore', 'pipe', 'ignore'], windowsHide: true });
   const exits: (() => void)[] = [];
   let done = false;
   let watchdog: NodeJS.Timeout | undefined;

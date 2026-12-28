@@ -19,6 +19,7 @@ const ACCEL_CHOICES: [KvmAccel, string][] = [
   ['medium', mark('Medium')],
   ['high', mark('High')],
 ];
+const WINDOWS = /Windows NT/.test(navigator.userAgent);
 const PHONE_ICON = 'M7 2h10v20H7zM11 18h2';
 const QR_ICON = 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3';
 const KEYBOARD_ICON = 'M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8';
@@ -381,7 +382,7 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
           <label className="srow srow-click">
             <span className="srow-text">
               <span className="srow-label">{t('Switch by pushing past the edge without the shortcut')}</span>
-              <span className="srow-hint">{t('Off by default: Ubuntu does not tell apps where the pointer is, so Reefora Drop guesses, and a guess that drifts can switch while you are only clicking.')}</span>
+              <span className="srow-hint">{WINDOWS ? t('Off by default, so that the pointer does not leave while you work at the edge of the screen.') : t('Off by default: Ubuntu does not tell apps where the pointer is, so Reefora Drop guesses, and a guess that drifts can switch while you are only clicking.')}</span>
             </span>
             <span className="srow-ctrl">
               <Switch checked={k.edges === true} label={t('Switch by pushing past the edge without the shortcut')} onChange={(on) => void save({ edges: on })} />
@@ -465,6 +466,9 @@ export function KvmPc({ state, run, phones }: { state: AppState; run: Run; phone
     </div>
   );
 }
+
+/** This PC can share its mouse and keyboard (state.kvm alone may only list the adb phones). */
+export const sharesInput = (state: AppState): boolean => !!state.kvm && state.kvm.capture !== false;
 
 /** Home (PC): Wireless debugging pairing with QR code scanning and manual IP:port + code entry. */
 export function WirelessDebuggingCard({ state, run }: { state: AppState; run: Run }) {

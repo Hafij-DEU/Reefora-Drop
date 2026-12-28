@@ -1,8 +1,10 @@
-// M14 on the PC: Bluetooth links through BlueZ. A Python GI helper (build/meshdrop-bt.py) registers
+// M14 on the PC: Bluetooth links through BlueZ (on Windows through its own Bluetooth sockets, in
+// reefora-drop-helper bluetooth, with a named pipe in place of the unix socket). A Python GI helper (build/meshdrop-bt.py) registers
 // the MeshDrop RFCOMM profile and hands each connection over a private unix socket; the link
 // manager in @meshdrop/core does the rest (HELLO, trust, mux). It also reports phones that play their
 // sound here as Bluetooth audio (A2DP, like earbuds): PipeWire plays that by itself.
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -220,8 +222,10 @@ export function bluezPlatform(opts: BluezOptions): BluezPlatform {
       const native = !opts.python && opts.helper && existsSync(opts.helper) ? opts.helper : null;
       if (!native && !existsSync(opts.script)) throw new Error('Bluetooth is not installed in this build.');
       stop();
-      dir = mkdtempSync(join(tmpdir(), 'meshdrop-bt-')); // 0700: only this user reaches the bridge
-      const sock = join(dir, 'bridge');
+      const win = process.platform === 'win32';
+      if (!win) dir = mkdtempSync(join(tmpdir(), 'meshdrop-bt-')); // 0700: only this user reaches the bridge
+      // Windows lets only this user write to a named pipe, and nobody can guess this one
+      const sock = win ? `\\\\.\\pipe\\reefora-drop-bt-${randomBytes(16).toString('hex')}` : join(dir!, 'bridge');
       const srv = createServer(onBridge);
       server = srv;
       await new Promise<void>((resolve, reject) => {
@@ -229,7 +233,7 @@ export function bluezPlatform(opts: BluezOptions): BluezPlatform {
         srv.listen(sock, () => resolve());
       });
       const p = native
-        ? spawn(native, ['bluetooth', sock], { stdio: ['pipe', 'pipe', 'ignore'] })
+        ? spawn(native, ['bluetooth', sock], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
         : spawn(opts.python ?? 'python3', [opts.script, sock], { stdio: ['pipe', 'pipe', 'ignore'] });
       proc = p;
       await new Promise<void>((resolve, reject) => {

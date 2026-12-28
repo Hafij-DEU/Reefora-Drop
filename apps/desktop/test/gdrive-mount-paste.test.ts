@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanUp } from './clean-up.ts';
 import { GDriveManager, type GDriveFile, type GDriveTransfer } from '../src/main/gdrive.ts';
 
 let home: string;
@@ -25,7 +26,7 @@ beforeEach(() => {
 
 afterEach(() => {
   manager.stop();
-  rmSync(home, { recursive: true, force: true });
+  cleanUp(home);
 });
 
 async function verifyTransfer(transfer: GDriveTransfer, hash = checksum) {

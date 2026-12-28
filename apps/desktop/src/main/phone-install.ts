@@ -37,7 +37,7 @@ export async function androidPhones(adb = 'adb'): Promise<AndroidPhone[]> {
     (await adbDevices(adb)).map(async ({ serial, model, state }) => {
       const phone: AndroidPhone = { serial, model, state, wifi: /:|_adb-tls-connect/.test(serial) };
       if (state !== 'device') return phone;
-      const out = await run(adb, ['-s', serial, 'shell', 'dumpsys', 'package', PKG], { timeout: 15_000, maxBuffer: 16 << 20 }).then((r) => r.stdout, () => '');
+      const out = await run(adb, ['-s', serial, 'shell', 'dumpsys', 'package', PKG], { windowsHide: true, timeout: 15_000, maxBuffer: 16 << 20 }).then((r) => r.stdout, () => '');
       const version = /versionName=(\S+)/.exec(out)?.[1];
       return version ? { ...phone, version } : phone;
     }),
@@ -69,13 +69,13 @@ export async function androidInstall(serial: string, progress: (percent: number)
     const file = join(dir, 'ReeforaDrop.apk');
     await download(apk, file, progress);
     // -r keeps the app's data when it is there already
-    const out = await run(adb, ['-s', serial, 'install', '-r', file], { timeout: 300_000 }).then(
+    const out = await run(adb, ['-s', serial, 'install', '-r', file], { windowsHide: true, timeout: 300_000 }).then(
       (r) => r.stdout + r.stderr,
       (e: { stdout?: string; stderr?: string; message: string }) => `${e.stdout ?? ''}${e.stderr ?? ''}` || e.message,
     );
     if (!/^Success/m.test(out)) throw new Error(refusal(out));
     // opening it is a convenience: installed is installed
-    await run(adb, ['-s', serial, 'shell', 'am', 'start', '-n', `${PKG}/.MainActivity`], { timeout: 15_000 }).catch(() => undefined);
+    await run(adb, ['-s', serial, 'shell', 'am', 'start', '-n', `${PKG}/.MainActivity`], { windowsHide: true, timeout: 15_000 }).catch(() => undefined);
   } finally {
     running = false;
     rmSync(dir, { recursive: true, force: true });

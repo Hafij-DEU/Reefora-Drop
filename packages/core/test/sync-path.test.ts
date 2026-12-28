@@ -19,7 +19,7 @@ describe('sync fileState (security review #12)', () => {
     mkdirSync(outside);
     writeFileSync(join(outside, 'secret.txt'), 'secret');
     writeFileSync(join(folder, 'ok.txt'), 'ok');
-    symlinkSync(outside, join(folder, 'docs'));
+    symlinkSync(outside, join(folder, 'docs'), 'junction');
     expect(await fileState(folder, 'docs/secret.txt', new Map())).toBeNull();
     expect(await fileState(folder, 'ok.txt', new Map())).toMatchObject({ rel: 'ok.txt', size: 2 });
   });

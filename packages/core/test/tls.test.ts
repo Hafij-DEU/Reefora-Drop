@@ -361,7 +361,7 @@ describe('TrustStore', () => {
     const t = new TrustStore(file);
     expect(t.list()).toEqual([]);
     t.add(dev(A.deviceId));
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readdirSync(dir)).toEqual(['trust.json']);
     const t2 = new TrustStore(file);
     expect(t2.list()).toEqual([dev(A.deviceId)]);

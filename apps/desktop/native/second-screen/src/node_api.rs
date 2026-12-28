@@ -35,6 +35,8 @@ enum Request {
     Stop,
     Status,
     Monitors,
+    /// Whether an extra screen is possible: false only on Windows without a virtual display driver.
+    CanExtend,
     ToggleMode,
     Disconnect,
     Pair {
@@ -71,6 +73,9 @@ fn dispatch(request: Request) -> Result<Value> {
         .map_err(|_| anyhow::anyhow!("Second-screen engine stopped unexpectedly"))?;
     match request {
         Request::Monitors => return Ok(json!(backend::list_monitors()?)),
+        Request::CanExtend => {
+            return Ok(json!(backend::virtual_display_installed().unwrap_or(true)))
+        }
         Request::Start { home, options } => {
             if !home.is_absolute() {
                 bail!("Invalid Reefora Drop profile");
@@ -129,9 +134,45 @@ fn dispatch(request: Request) -> Result<Value> {
 type Env = *mut c_void;
 type JsValue = *mut c_void;
 type CallbackInfo = *mut c_void;
-type NapiStatus = i32;
 
-extern "C" {
+/// Declares the Node-API functions. On Linux the loader binds them to the host process. Windows binds by
+/// the program's file name, and it is `node.exe` in one place and `ReeforaDrop.exe` in another: there each is
+/// looked up in the running program at its first call.
+macro_rules! node_functions {
+    ($(fn $name:ident($($arg:ident: $ty:ty),* $(,)?) -> i32;)*) => {
+        #[cfg(not(windows))]
+        extern "C" {
+            $(fn $name($($arg: $ty),*) -> i32;)*
+        }
+        $(
+            #[cfg(windows)]
+            unsafe fn $name($($arg: $ty),*) -> i32 {
+                static F: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+                let f = *F.get_or_init(|| host_function(concat!(stringify!($name), "\0")));
+                if f == 0 {
+                    return 9; // napi_generic_failure
+                }
+                // SAFETY: the host's function of this name has this signature (Node-API is a stable ABI).
+                let f: unsafe extern "C" fn($($ty),*) -> i32 = std::mem::transmute(f);
+                f($($arg),*)
+            }
+        )*
+    };
+}
+
+/// The address of a function the running program exports, or 0.
+#[cfg(windows)]
+fn host_function(name: &'static str) -> usize {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    // SAFETY: a null name is the program itself, and `name` ends with a NUL.
+    unsafe { GetProcAddress(GetModuleHandleW(ptr::null()), name.as_ptr().cast()) as usize }
+}
+
+node_functions! {
     fn napi_get_cb_info(
         env: Env,
         info: CallbackInfo,
@@ -139,20 +180,20 @@ extern "C" {
         argv: *mut JsValue,
         this: *mut JsValue,
         data: *mut *mut c_void,
-    ) -> NapiStatus;
+    ) -> i32;
     fn napi_get_value_string_utf8(
         env: Env,
         value: JsValue,
         buf: *mut c_char,
         size: usize,
         read: *mut usize,
-    ) -> NapiStatus;
+    ) -> i32;
     fn napi_create_string_utf8(
         env: Env,
         text: *const c_char,
         size: usize,
         result: *mut JsValue,
-    ) -> NapiStatus;
+    ) -> i32;
     fn napi_create_function(
         env: Env,
         name: *const c_char,
@@ -160,13 +201,13 @@ extern "C" {
         cb: extern "C" fn(Env, CallbackInfo) -> JsValue,
         data: *mut c_void,
         out: *mut JsValue,
-    ) -> NapiStatus;
+    ) -> i32;
     fn napi_set_named_property(
         env: Env,
         target: JsValue,
         name: *const c_char,
         value: JsValue,
-    ) -> NapiStatus;
+    ) -> i32;
 }
 
 fn reply(operation: impl FnOnce() -> Result<Value>) -> String {

@@ -7,7 +7,6 @@ import { Glyph, Switch } from './Kit.tsx';
 import { Peer } from './Peer.tsx';
 import { t } from '../i18n.ts';
 
-const WINDOWS = /Windows NT/.test(navigator.userAgent);
 const PHONE_ICON = 'M7 2h10v20H7zM11 18h2';
 const PC_ICON = 'M2 4h20v13H2zM8 21h8M12 17v4';
 const ARROW_ICON = 'M5 12h14M13 6l6 6-6 6';
@@ -36,8 +35,8 @@ export function SoundView({ state, run, peers }: { state: AppState; run: Run; pe
   const btAudioOn = android && !!peer && casting.a2dpTo === peer.deviceId;
   const showBtAudio = android && !!peer && (peer.reach === 'bt' || btAudioOn);
 
-  const canPhoneToPc = phoneToPcOn || (!away && (android ? !!window.meshdrop.streamStart : !WINDOWS && !!ask));
-  const canPcToPhone = pcToPhoneOn || (!away && (android ? !!window.meshdrop.streamStart : !WINDOWS && !!window.meshdrop.streamStart));
+  const canPhoneToPc = phoneToPcOn || (!away && (android ? !!window.meshdrop.streamStart : !!ask));
+  const canPcToPhone = pcToPhoneOn || (!away && (android ? !!window.meshdrop.streamStart : !!window.meshdrop.streamStart));
 
   const togglePhoneToPc = (want: boolean) => {
     if (!peer) return;
@@ -75,11 +74,6 @@ export function SoundView({ state, run, peers }: { state: AppState; run: Run; pe
 
   return (
     <div className="sound-stack">
-      {!android && WINDOWS && (
-        <div className="banner warn" role="alert">
-          {t('That PC cannot do this yet: sound, camera and microphone need Reefora Drop on Linux for now.')}
-        </div>
-      )}
       {!android && state.btScanning && (
         <div className="banner warn" role="alert">
           {t('This PC is searching for Bluetooth devices, so sound over Bluetooth breaks up. Close the Bluetooth settings window on this PC (the search stops with it).')}

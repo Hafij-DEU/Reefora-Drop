@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { engineKind } from '@meshdrop/core/src/engine-select.ts';
 import { coreAsync } from '@meshdrop/core/src/rust-engine.ts';
 import { GDriveManager, type GDriveLiveRule } from '../src/main/gdrive.ts';
+import { cleanUp } from './clean-up.ts';
 import { fakeDrive } from './fake-drive.ts';
 
 describe.skipIf(engineKind() !== 'rust')('Live Sync in the core', () => {
@@ -34,7 +35,7 @@ describe.skipIf(engineKind() !== 'rust')('Live Sync in the core', () => {
   });
   afterEach(() => {
     drive.stop();
-    rmSync(dir, { recursive: true, force: true });
+    cleanUp(dir);
   });
 
   const put = (name: string, text: string) => writeFileSync(join(local, name), text);
@@ -92,7 +93,8 @@ describe.skipIf(engineKind() !== 'rust')('Live Sync in the core', () => {
     put('b.txt', 'b');
     put('sub/c.txt', 'c');
     await round();
-    if (process.getuid!() !== 0) {
+    // Windows has no mode that makes a folder unreadable
+    if (process.platform !== 'win32' && process.getuid!() !== 0) {
       chmodSync(join(local, 'sub'), 0);
       const status = await round();
       chmodSync(join(local, 'sub'), 0o755);

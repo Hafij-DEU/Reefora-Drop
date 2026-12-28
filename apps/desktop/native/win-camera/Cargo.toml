@@ -1,0 +1,29 @@
+[package]
+name = "reefora-drop-win-camera"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Reefora Drop's virtual camera for Windows 11: the media source Windows' camera service loads"
+
+[lib]
+name = "reefora_drop_camera"
+crate-type = ["cdylib"]
+
+[dependencies]
+windows-core = "0.62"
+
+[dependencies.windows]
+version = "0.62"
+features = [
+  "Win32_Foundation",
+  "Win32_Media_KernelStreaming",
+  "Win32_Media_MediaFoundation",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+]
+
+[profile.release]
+strip = true
+lto = "thin"

@@ -37,3 +37,6 @@ export function t(en: string, vars?: Record<string, string | number>): string {
   const s = table[en] || en;
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
+
+/** Marks a text for translation (scripts/i18n-keys.mjs) where it is written; t() translates it where it is shown. */
+export const mark = (text: string): string => text;

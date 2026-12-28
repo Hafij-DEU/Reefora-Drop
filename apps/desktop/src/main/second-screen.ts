@@ -2,6 +2,7 @@ import { app } from 'electron';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { useAdb } from './adb-path.ts';
 import type { ExtendoOpts, SecondScreenDecision, SecondScreenStatus } from '../shared/api.ts';
 
 type NativeModule = { dispatch(request: string): string };
@@ -9,12 +10,15 @@ type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const requireNative = createRequire(__filename);
 let native: NativeModule | undefined;
+/** Windows has no virtual display driver, so the tablet shows this PC's own screen. */
+let mirrorOnly = false;
 
 function addon(): NativeModule {
   if (native) return native;
   const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build');
-  const path = join(root, 'second-screen', 'meshdrop_second_screen.node');
-  if (process.platform !== 'linux' || !existsSync(path)) {
+  const folder = !app.isPackaged && process.platform === 'win32' ? 'second-screen-win' : 'second-screen';
+  const path = join(root, folder, 'meshdrop_second_screen.node');
+  if (!existsSync(path)) {
     throw new Error('The built-in second-screen engine is unavailable in this build.');
   }
   native = requireNative(path) as NativeModule;
@@ -29,7 +33,8 @@ function request<T>(args: { op: string; [key: string]: unknown }): T {
 
 export function secondScreenStatus(): SecondScreenStatus {
   if (!native) return { running: false };
-  return request({ op: 'status' });
+  const status = request<SecondScreenStatus>({ op: 'status' });
+  return mirrorOnly && status.running ? { ...status, mirrorOnly } : status;
 }
 
 export function extendoMonitors(): string[] {
@@ -41,7 +46,9 @@ export function extendoMonitors(): string[] {
 }
 
 export function extendoStart(home: string, options: ExtendoOpts): void {
-  request({ op: 'start', home, options });
+  useAdb(); // the USB cable
+  mirrorOnly = process.platform === 'win32' && !request<boolean>({ op: 'can-extend' });
+  request({ op: 'start', home, options: mirrorOnly ? { ...options, mode: 'mirror' } : options });
 }
 
 export function extendoStop(): void {

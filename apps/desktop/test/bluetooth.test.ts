@@ -18,7 +18,8 @@ const read = (s: Duplex, n: number) =>
     });
   });
 
-describe('bluezPlatform (M14)', () => {
+// BlueZ and its helper's Unix socket: Linux only
+describe.skipIf(process.platform === 'win32')('bluezPlatform (M14)', () => {
   it('lists paired devices, dials, and hands over incoming connections', async () => {
     const bt = bluezPlatform({ script: FAKE });
     expect(await bt.bonded()).toEqual([]); // not started yet

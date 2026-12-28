@@ -11,6 +11,9 @@ export type DriveSubTab = 'browse' | 'uploads' | 'downloads' | 'live' | 'history
 type SubTab = DriveSubTab;
 
 import { fmtEta } from '../../shared/drive-summary.ts';
+
+const WINDOWS = /Windows NT/.test(navigator.userAgent);
+const FILES = WINDOWS ? 'Explorer' : 'Reefora Files';
 export { summarizeDrive } from '../../shared/drive-summary.ts';
 
 interface Crumb { id: string; name: string }
@@ -1424,7 +1427,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                 Online
               </span>
             </span>
-            <span className="gd-hero-drive-sub">High-speed upload, live sync &amp; Reefora Files</span>
+            <span className="gd-hero-drive-sub">High-speed upload, live sync &amp; {FILES}</span>
           </span>
         </button>
 
@@ -1521,7 +1524,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
             </svg>
           </span>
           <span className="gd-stat-text">
-            <strong>Reefora Files</strong>
+            <strong>{FILES}</strong>
             <span>Setup &amp; Mount</span>
           </span>
         </button>
@@ -1612,7 +1615,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
             <div className="card">
               <p>
                 <strong>Sign in with Google</strong> to run parallel uploads &amp; downloads that survive restarts, live-sync folders, and mount Drive in
-                Reefora Files.
+                {FILES}.
               </p>
               <p className="muted">
                 {ownId ? 'You use your own Google keys, with Full Drive access.' : 'Reefora Drop sees only the files it puts on your Drive.'}
@@ -1645,7 +1648,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                   </button>
                 )}
                 {desktopApi && <button onClick={() => void run(() => refreshState(), 'Refreshed')}>Refresh</button>}
-                <button onClick={() => setSubTab('setup')}>{desktopApi ? 'Setup & Reefora Files' : 'Manual Token / Setup'}</button>
+                <button onClick={() => setSubTab('setup')}>{desktopApi ? `Setup & ${FILES}` : 'Manual Token / Setup'}</button>
               </div>
             </div>
           ) : (
@@ -3053,6 +3056,25 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
               </div>
 
               <hr />
+              {WINDOWS && (
+                <>
+                  <h3>
+                    Google Drive in Explorer <HelpTip text="Your online files as a folder in Explorer. A file is downloaded only when you open it, and takes no space before that." />
+                  </h3>
+                  <p className="muted">Files you put into the folder are uploaded by Reefora Drop, and show in the list of transfers.</p>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <button className="primary" onClick={() => void run(async () => { setGd(await desktopApi.gdriveMountStart!()); return 'Google Drive is in Explorer now'; })}>
+                      Show in Explorer
+                    </button>
+                    {gd?.mount.mounted && (
+                      <button className="danger" onClick={() => void run(async () => { setGd(await desktopApi.gdriveMountStop!()); return 'Google Drive is no longer in Explorer'; })}>
+                        Remove from Explorer
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+              {!WINDOWS && <>
               <h3>
                 Reefora Files Virtual Drive{' '}
                 <HelpTip text="Lets Reefora Files (or any file manager) browse and open all 5 TB of your online Google Drive without storing offline copies on your SSD." />
@@ -3093,6 +3115,7 @@ export function GoogleDrive({ run, initialTab }: { run: Run; initialTab?: { tab:
                   Mount for Reefora Files
                 </button>
               </div>
+              </>}
             </>
           ) : (
             <>

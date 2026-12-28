@@ -4,6 +4,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
+import { useAdb } from './adb-path.ts';
 
 const run = promisify(execFile);
 const PKG = 'io.github.hafijbge.meshdrop';
@@ -51,8 +52,9 @@ const STEPS: [string, string[]][] = [
 /** The phones adb sees: serial, state ('device' | 'unauthorized' | 'offline' …) and model. */
 export async function adbDevices(adb = 'adb'): Promise<{ serial: string; state: string; model: string }[]> {
   let out: string;
+  useAdb();
   try {
-    out = (await run(adb, ['devices', '-l'], { timeout: 15_000 })).stdout;
+    out = (await run(adb, ['devices', '-l'], { windowsHide: true, timeout: 15_000 })).stdout;
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     throw new Error(code === 'ENOENT' ? `adb is not installed on this PC. Install it once with: ${adbInstallHint()}` : 'adb did not answer.');
@@ -78,7 +80,7 @@ export async function adbDevices(adb = 'adb'): Promise<{ serial: string; state: 
 }
 
 const shell = async (adb: string, serial: string, args: string[]) => {
-  const r = await run(adb, ['-s', serial, 'shell', ...args], { timeout: 20_000 });
+  const r = await run(adb, ['-s', serial, 'shell', ...args], { windowsHide: true, timeout: 20_000 });
   // `cmd`/`pm` print errors on stdout and still exit 0 on some phones
   if (/^(Error|Exception|java\.|Security exception|Unknown)/m.test(r.stdout + r.stderr)) throw new Error((r.stdout + r.stderr).trim());
   return r.stdout;
@@ -91,7 +93,7 @@ const shell = async (adb: string, serial: string, args: string[]) => {
 export async function setupPhones(adb = 'adb', helper?: string): Promise<PhoneSetupResult[]> {
   if (adb === 'adb' && helper && existsSync(helper)) {
     try {
-      return JSON.parse((await run(helper, ['phone-setup', 'run'], { timeout: 600_000, maxBuffer: 4 * 1024 * 1024 })).stdout) as PhoneSetupResult[];
+      return JSON.parse((await run(helper, ['phone-setup', 'run'], { windowsHide: true, timeout: 600_000, maxBuffer: 4 * 1024 * 1024 })).stdout) as PhoneSetupResult[];
     } catch (e) {
       const msg = String((e as { stderr?: string }).stderr ?? '').trim().split('\n').pop()?.replace(/^reefora-drop-helper: /, '');
       throw new Error(msg || 'adb did not answer.');

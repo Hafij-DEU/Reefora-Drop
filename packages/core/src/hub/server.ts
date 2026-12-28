@@ -25,6 +25,7 @@ import type { InviteBook } from '../mesh/invite.ts';
 import type { MembershipStore } from '../mesh/members.ts';
 import { signList, verifySigned, type Member, type MembershipList, type SignedMembership } from '../mesh/membership.ts';
 import type { SignedRelays } from '../mesh/relays.ts';
+import { hubUrls, knownHubs, mergeLists, ownUrls, rememberHub, reorderHubs, setOwnUrls, urlsChanged } from '../mesh/hubs.ts';
 import { peerDeviceId } from '../tls.ts';
 import { canonicalSpki } from '../trust.ts';
 
@@ -510,19 +511,27 @@ export class HubServer extends EventEmitter {
     if (theirs.version < mine.version || (theirs.version === mine.version && (raw as SignedMembership).sig === cur.sig)) return;
     const me = this.#opts.id.deviceId;
     const now = this.#now();
-    const revoked = new Map<string, number>();
-    for (const r of [...mine.revoked, ...theirs.revoked]) if (r.deviceId !== me && !revoked.has(r.deviceId)) revoked.set(r.deviceId, r.revokedAt);
-    for (const hubId of [mine.hub.deviceId, theirs.hub.deviceId]) if (hubId !== me && !revoked.has(hubId)) revoked.set(hubId, now);
-    const byId = new Map<string, Member>();
-    for (const m of [...theirs.members, ...mine.members]) if (!revoked.has(m.deviceId) && m.deviceId !== me) byId.set(m.deviceId, { ...m, role: 'member' });
-    const self = mine.members.find((m) => m.deviceId === me)!;
-    const list: MembershipList = {
-      ...mine,
-      version: Math.max(mine.version, theirs.version) + 1,
-      issuedAt: now,
-      members: [...byId.values(), { ...self, role: 'hub' }],
-      revoked: [...revoked].map(([deviceId, revokedAt]) => ({ deviceId, revokedAt })),
-    };
+    const home = this.#opts.home;
+    const other = theirs.hub.deviceId;
+    const known = knownHubs(home);
+    if (known.includes(other) && theirs.revoked.some((r) => r.deviceId === me)) {
+      // The other hub removed this PC from the mesh: it leaves, it does not fight back.
+      if (members.accept(raw as SignedMembership) === 'updated') this.emit('left');
+      return;
+    }
+    // Another hub that keeps this one as a member shares the mesh with it (mesh/hubs.ts). One that does not
+    // was made from a recovery file, in place of a lost hub: it and this one exclude each other.
+    const shared = other === me || known.includes(other) || theirs.members.some((m) => m.deviceId === me);
+    const merged = mergeLists(mine, theirs, me, shared ? [] : [{ deviceId: other, revokedAt: now }]);
+    if (!merged) return;
+    let urls = mine.hub.urls;
+    if (shared && other !== me) {
+      rememberHub(home, other);
+      const own = ownUrls(home) ?? mine.hub.urls;
+      setOwnUrls(home, own);
+      urls = hubUrls(own, theirs);
+    }
+    const list: MembershipList = { ...merged, version: Math.max(mine.version, theirs.version) + 1, issuedAt: now, hub: { deviceId: me, urls: [...urls] } };
     const s = signList(list, rootKey);
     if (members.accept(s) !== 'updated') return;
     this.#broadcast(JSON.stringify({ t: 'membership', s }));
@@ -585,7 +594,14 @@ export class HubServer extends EventEmitter {
 
   async setUrls(urls: string[]): Promise<SignedMembership> {
     const list = this.#opts.members.list();
-    return this.#publish({ ...list, hub: { ...list.hub, urls: [...urls] } });
+    const s = this.#publish({ ...list, hub: { ...list.hub, urls: [...urls] } });
+    urlsChanged(this.#opts.home, list.hub.urls, urls);
+    return s;
+  }
+
+  /** Who comes first, second… of the PCs that can be the hub (mesh/hubs.ts). */
+  setHubOrder(wanted: string[]): SignedMembership {
+    return this.#publish(reorderHubs(this.#opts.members.list(), wanted));
   }
 
   #publish(next: Omit<MembershipList, 'version' | 'issuedAt'> & Partial<MembershipList>): SignedMembership {
@@ -757,6 +773,7 @@ export class HubServer extends EventEmitter {
       prev.ws.close(CLOSE_REPLACED);
     }
 
+    if (m.lead === true) rememberHub(this.#opts.home, deviceId);
     const welcome: Record<string, unknown> = {
       t: 'welcome',
       sig: signDomain(HUB_AUTH_DOMAIN, `hub\0${deviceId}\0${nonce}`, this.#opts.id.privateKey),

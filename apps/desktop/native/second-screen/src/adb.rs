@@ -10,13 +10,25 @@ use crate::state::Shared;
 const RECEIVER: &str =
     "io.github.hafijbge.meshdrop/io.github.hafijbge.secondmonitor.UsbConnectActivity";
 
+fn adb() -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new("adb");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 pub fn spawn(shared: Arc<Shared>, port: u16) {
     thread::spawn(move || {
         let mut opened = HashSet::new();
         let port = port.to_string();
         let mapping = format!("tcp:{port}");
         while !shared.is_stopped() {
-            let result = Command::new("adb").args(["devices", "-l"]).output();
+            let result = adb().args(["devices", "-l"]).output();
             let Ok(result) = result else { return };
             let output = String::from_utf8_lossy(&result.stdout);
             let serials: Vec<_> = output
@@ -38,12 +50,12 @@ pub fn spawn(shared: Arc<Shared>, port: u16) {
                 if shared.is_stopped() {
                     return;
                 }
-                let mut adb = Command::new("adb");
-                adb.args(["-s", &serial])
+                let mut reverse = adb();
+                reverse.args(["-s", &serial])
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
-                let reversed = adb
+                let reversed = reverse
                     .args(["reverse", &mapping, &mapping])
                     .status()
                     .is_ok_and(|s| s.success());
@@ -53,7 +65,7 @@ pub fn spawn(shared: Arc<Shared>, port: u16) {
                     && shared.settings().autostarts(&serial)
                     && shared.status().viewer.is_none()
                 {
-                    let _ = Command::new("adb")
+                    let _ = adb()
                         .args([
                             "-s", &serial, "shell", "am", "start", "-n", RECEIVER, "--ei", "port",
                             &port,

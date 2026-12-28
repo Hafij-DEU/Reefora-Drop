@@ -40,7 +40,7 @@ describe('device files (fsshare)', () => {
     const d = tmp();
     const out = tmp();
     writeFileSync(join(out, 'secret'), 'x');
-    symlinkSync(out, join(d, 'link'));
+    symlinkSync(out, join(d, 'link'), 'junction');
     const { roots } = device(d);
     expect((await fsReply(true, roots, { op: 'list', path: '/Home/../..' })).body).toEqual({ error: 'bad-path' });
     expect((await fsReply(true, roots, { op: 'read', path: '/Home/link/secret' })).status).toBe(403);

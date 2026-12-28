@@ -413,7 +413,14 @@ fn file(a: &Value) -> Result<Value> {
 /// Would run as a program when opened: by its name, or by the executable bit.
 fn runnable(path: &str) -> bool {
     const KINDS: &[&str] = &["desktop", "sh", "bash", "zsh", "run", "bin", "appimage", "deb", "rpm", "snap", "flatpak", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "js", "jar", "py", "pl", "rb", "apk", "lnk"];
-    KINDS.contains(&&*extension(path)) || crate::os::is_program(Path::new(path))
+    // What Windows would also start, install, import or mount on a double click (the same list as in controller.ts)
+    const WINDOWS: &[&str] = &[
+        "pif", "hta", "vbe", "jse", "wsf", "wsh", "wsc", "msc", "cpl", "reg", "msp", "mst", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "application",
+        "appref-ms", "url", "website", "scf", "inf", "psm1", "psd1", "ps1xml", "psc1", "cdxml", "chm", "hlp", "gadget", "diagcab", "settingcontent-ms", "library-ms", "search-ms",
+        "theme", "themepack", "pyw", "pyz", "jnlp", "iso", "img", "vhd", "vhdx", "xll", "rdp",
+    ];
+    let kind = extension(path);
+    KINDS.contains(&&*kind) || (cfg!(windows) && WINDOWS.contains(&&*kind)) || crate::os::is_program(Path::new(path))
 }
 
 /// `{phone, alias, files, text?, clipboard, clipboardFiles, burn, backup, print, clipboardReceive, notifications,
@@ -648,6 +655,7 @@ mod tests {
         assert!(measure(&json!({ "items": [{ "kind": "file", "path": "a" }] })).is_err());
         assert!(runnable("/x/a.SH") && !runnable("/etc/hostname"));
         assert_eq!(runnable("/bin/true"), cfg!(unix));
+        assert_eq!(runnable("/x/a.HTA") && runnable("/x/a.settingcontent-ms"), cfg!(windows));
         fs::remove_dir_all(dir).unwrap();
     }
 

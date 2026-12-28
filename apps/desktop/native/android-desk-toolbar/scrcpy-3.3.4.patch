@@ -12,7 +12,7 @@
  
  executable('scrcpy', src,
             dependencies: dependencies,
-+           link_args: [meson.current_source_dir() / 'libmeshdrop_desk.a', '-lm', '-ldl', '-lpthread'],
++           link_args: [meson.current_source_dir() / 'libmeshdrop_desk.a'] + (host_machine.system() == 'windows' ? ['-lntdll', '-luserenv', '-lws2_32', '-lbcrypt'] : ['-lm', '-ldl', '-lpthread']),
 +           link_depends: files('libmeshdrop_desk.a'),
             include_directories: src_dir,
             install: true,

@@ -259,7 +259,7 @@ describe('M3 review fixes (core)', () => {
     B.e.setReceiving(true);
     const [r2] = await A.e.send([B.e.identity.deviceId], [{ kind: 'file', srcPath: f }]);
     expect(r2).toMatchObject({ status: 'done' });
-  });
+  }, 20_000);
 
   it('liveListener confirms the pid file by the certificate behind its port', async () => {
     const home = tmpDir();

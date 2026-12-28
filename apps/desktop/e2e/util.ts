@@ -29,7 +29,13 @@ export async function openSend(win: import('@playwright/test').Page): Promise<vo
   await expect(win.getByRole('heading', { name: 'Send to' })).toBeVisible();
 }
 
+/** A page's button in the sidebar; a badge ("New") after its name is part of the button's name too. */
+export function pageButton(win: import('@playwright/test').Page, name: string): import('@playwright/test').Locator {
+  const plain = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return win.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: new RegExp(`^${plain}( (New|Modified|Needs attention))*$`) });
+}
+
 /** Opens a page from the sidebar (every page is listed there on a wide window). */
 export async function openPage(win: import('@playwright/test').Page, name: string): Promise<void> {
-  await win.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name, exact: true }).click();
+  await pageButton(win, name).click();
 }

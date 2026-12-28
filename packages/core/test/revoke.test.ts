@@ -103,15 +103,24 @@ describe('revocation', () => {
     await until(() => aClient.state === 'online' && bClient.state === 'online');
 
     // Before: B is trusted by A's receiver.
-    const info = async () => {
+    const ask = async (method: 'GET' | 'POST', path: string, body?: Buffer) => {
       const sock = await connectPinned('127.0.0.1', a.port, B, A.deviceId);
-      return pinnedRequest(sock, 'GET', '/mesh/v1/membership', undefined, {});
+      return pinnedRequest(sock, method, path, body, {});
     };
-    expect((await info()).status).toBe(200);
+    const send = () => ask('POST', '/mesh/v1/offer', Buffer.from(JSON.stringify({ from: B.deviceId })));
+    expect((await ask('GET', '/mesh/v1/membership')).status).toBe(200);
+    expect((await send()).status).toBe(422); // let in, and only then refused for what it sent
 
     await hub.revoke(B.deviceId);
     await until(() => bClient.state === 'revoked' && aStore.list().version === 2);
-    expect((await info()).status).toBe(403);
+    expect(await send()).toMatchObject({ status: 403, json: { error: 'untrusted' } });
+    expect((await ask('GET', '/mesh/v1/membership/x')).status).toBe(403);
+    // the one thing B may still read: the signed list that revokes it, its proof that it has to leave
+    const proof = await ask('GET', '/mesh/v1/membership');
+    expect(proof.status).toBe(200);
+    expect(proof.json).toEqual(aStore.current());
+    expect(aStore.list().revoked.map((x) => x.deviceId)).toEqual([B.deviceId]);
+    expect(aStore.isTrusted(B.deviceId)).toBe(false);
     const before = upgrades;
     await sleep(800);
     expect(upgrades).toBe(before);

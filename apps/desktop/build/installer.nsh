@@ -25,7 +25,17 @@
   Pop $0
 !macroend
 
+; A phone as a webcam (Windows 11): Windows' camera service loads this file (native/win-camera). The service still
+; holds the old one while a program shows the camera: that one is moved aside and goes with the next restart.
+!define CAMERA_KEY "SOFTWARE\Classes\CLSID\{7C1F6E0A-52D4-4B39-9E58-3F0B6AD2C871}"
+
 !macro customInstall
+  ${if} ${FileExists} "$INSTDIR\resources\camera\reefora_drop_camera.dll"
+    SetRegView 64
+    WriteRegStr HKLM "${CAMERA_KEY}" "" "Reefora Drop camera"
+    WriteRegStr HKLM "${CAMERA_KEY}\InprocServer32" "" "$INSTDIR\resources\camera\reefora_drop_camera.dll"
+    WriteRegStr HKLM "${CAMERA_KEY}\InprocServer32" "ThreadingModel" "Both"
+  ${endIf}
   ; a rule for the program, every protocol and network profile (Windows calls most new Wi-Fi "Public")
   nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="MeshDrop"'
   Pop $0
@@ -44,6 +54,13 @@
 !macroend
 
 !macro customUnInstall
+  ; the folders of devices and Google Drive leave Explorer (not for an update: they belong to the user's setup)
+  ${ifNot} ${isUpdated}
+    nsExec::Exec '"$INSTDIR\resources\helper\reefora-drop-helper.exe" files-remove'
+    Pop $0
+  ${endIf}
+  SetRegView 64
+  DeleteRegKey HKLM "${CAMERA_KEY}"
   nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="MeshDrop"'
   Pop $0
   nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Reefora Drop"'
@@ -52,4 +69,11 @@
   SendMessage 0xFFFF 0x1A 0 "STR:Environment" /TIMEOUT=5000
   Delete "$SENDTO\MeshDrop.lnk"
   Delete "$SENDTO\Reefora Drop.lnk"
+  ; the shortcut the app keeps for its notifications (main.ts, nameShortcut)
+  ${ifNot} ${isUpdated}
+    SetShellVarContext current
+    Delete "$SMPROGRAMS\Reefora Drop.lnk"
+    Delete "$SMPROGRAMS\ReeforaDrop.lnk"
+    SetShellVarContext all
+  ${endIf}
 !macroend
